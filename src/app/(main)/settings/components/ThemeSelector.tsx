@@ -36,7 +36,7 @@ export default function ThemeSelector() {
             <button
               key={t.id}
               onClick={() => setTheme(t)}
-              className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer shadow-sm ${
+              className={`flex items-center justify-between p-4 rounded-2xl //border text-left transition-all cursor-pointer shadow-sm ${
                 isSelected
                   ? "border-theme-accent bg-theme-accent/15 //ring-2 ring-theme-accent/30 font-bold"
                   : "border-theme-border/40 bg-theme-card/40 hover:border-theme-accent/50 hover:bg-theme-card/70"
