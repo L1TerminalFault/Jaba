@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { UserButton, SignInButton, Show } from "@clerk/nextjs";
 import { motion, AnimatePresence } from "framer-motion";
 import { useThemeStore, defaultThemes } from "@/lib/theme";
@@ -80,16 +81,22 @@ export default function TitleBar() {
         <div className="pointer-events-auto flex items-center justify-between gap-3 sm:gap-4 rounded-full px-5 py-2.5 sm:px-6 sm:py-3 shadow-xl shadow-black/35 backdrop-blur-2xl bg-theme-card/85 border border-theme-border/40 min-w-[min(100%,320px)] max-w-7xl w-full transition-colors duration-300">
           {/* Brand & Version */}
           <Link href={brandHref} className="flex items-center gap-2.5 group shrink-0">
-            <div className="flex size-8 sm:size-9 items-center justify-center rounded-xl bg-theme-accent/20 //border border-theme-accent/40 text-theme-accent font-black text-xl shadow-[0_0_15px_rgba(245,158,11,0.25)] transition-transform group-hover:scale-105">
-              J
+            <div className="flex size-8 sm:size-9 overflow-hidden items-center justify-center rounded-xl bg-theme-accent/20 //border border-theme-accent/40 text-theme-accent font-black text-xl //shadow-[0_0_15px_rgba(245,158,11,0.25)] transition-transform group-hover:scale-105">
+              <Image
+	      	src="/jaba-logo.svg"
+		alt=""
+		className="size-full"
+		width={60}
+		height={60}
+	      />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-base sm:text-lg font-black tracking-wider text-theme-text group-hover:text-theme-accent transition-colors">
+              <span className="text-base sm:text-lg font-black tracking-wider text-theme-text //group-hover:text-theme-accent transition-colors">
                 {STRINGS.brandName}
               </span>
-              <span className="text-[10px] sm:text-xs text-theme-text/45 font-medium px-1.5 py-0.5 rounded-full bg-theme-background/60 border border-theme-border/30">
+	      {/* <span className="text-[10px] sm:text-xs text-theme-text/45 font-medium px-1.5 py-0.5 rounded-full bg-theme-background/60 border border-theme-border/30">
                 {STRINGS.version}
-              </span>
+              </span> */}
               {role && (
                 <span className="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-theme-accent/15 text-theme-accent //border border-theme-accent/30">
                   {STRINGS.roleLabels[role]}
@@ -152,7 +159,7 @@ export default function TitleBar() {
       </motion.div>
 
       {/* Theme Selection Modal */}
-      <AnimatePresence>
+      {/* <AnimatePresence>
         {showThemeModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md">
             <motion.div
@@ -213,7 +220,7 @@ export default function TitleBar() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence> */}
     </>
   );
 }
