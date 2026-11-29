@@ -13,8 +13,9 @@ import {
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  title: "Today's Raw Material Usage",
-  subtitle: "Daily consumption tracked against your 30-day monthly purchase pace",
+  title: "የዛሬው የጥሬ ዕቃ ፍጆታ",
+  subtitle: "Today's Raw Material Usage",
+  // subtitle: "Daily consumption tracked against your 30-day monthly purchase pace",
   monthlyCycleBadge: "30-Day Pace",
   withinPaceBadge: "Within Daily Pace",
   warningsBadgeSuffix: "Over Daily Pace",
@@ -57,14 +58,16 @@ export default function RawMaterialUsageCard({
             <h3 className="text-base font-bold text-theme-text">
               {STRINGS.title}
             </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent border border-theme-accent/30 font-semibold">
+
+	    {/* <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent border border-theme-accent/30 font-semibold">
               {STRINGS.monthlyCycleBadge}
-            </span>
+            </span> */}
           </div>
           <p className="text-xs text-theme-text/55 mt-1">{STRINGS.subtitle}</p>
         </div>
 
         {/* Summary Warning / Status Pill */}
+	{/*
         {activeTodayItems.length > 0 && (
           <div className="self-start sm:self-auto">
             {warningCount > 0 ? (
@@ -82,6 +85,7 @@ export default function RawMaterialUsageCard({
             )}
           </div>
         )}
+        */}
       </div>
 
       {/* Material Consumption Grid */}
