@@ -8,16 +8,20 @@ import { MdOutlineSync, MdOutlineInventory2, MdOutlineSchedule } from "react-ico
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  todayTitle: "Today's End-of-Day Product Carryover",
+  // todayTitle: "Today's End-of-Day Product Carryover",
+  todayTitle: "የዛሬ ያልተሸጡ ምርቶች",
   todayBadge: "Today (10:00 PM – 6:00 AM)",
-  todaySubtitle:
-    "Day ended — showing today's unsold goods rolling into tomorrow's opening balances",
+  // todaySubtitle:
+  //   "Day ended — showing today's unsold goods rolling into tomorrow's opening balances",
+  todaySubtitle: "Today's End-of-Day Product Carryover",
   todayEmpty:
     "No unsold products remaining from today. All produced inventory has cleared.",
-  yesterdayTitle: "Yesterday's Product Carryover",
+  // yesterdayTitle: "Yesterday's Product Carryover",
+  yesterdayTitle: "የትላንት ያልተሸጡ ምርቶች",
   yesterdayBadge: "Yesterday's Close",
-  yesterdaySubtitle:
-    "Business day active — showing yesterday's remaining carryover (today's opens at 10:00 PM)",
+  // yesterdaySubtitle:
+  //   "Business day active — showing yesterday's remaining carryover (today's opens at 10:00 PM)",
+  yesterdaySubtitle: "Yesterday's Product Carryover",
   yesterdayEmpty: "No unsold products carried over from yesterday.",
   totalValuationLabel: "Total Carried Valuation",
   productCol: "Product",
@@ -65,7 +69,8 @@ export default function CarryOverCard({
           <div className="flex flex-wrap items-center gap-2">
             <MdOutlineInventory2 className="size-5 text-theme-accent" />
             <h3 className="text-base font-bold text-theme-text">{title}</h3>
-            <span
+
+	    {/* <span
               className={`inline-flex items-center gap-1 text-[10px] font-mono px-2.5 py-0.5 rounded-full border font-semibold ${
                 isTodayWindow
                   ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
@@ -74,12 +79,12 @@ export default function CarryOverCard({
             >
               <MdOutlineSchedule className="size-3" />
               <span>{badge}</span>
-            </span>
+            </span> */}
           </div>
           <p className="text-xs text-theme-text/55 mt-1">{subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-3">
+	{/* <div className="flex items-center gap-3">
           <div className="text-right">
             <span className="text-[10px] text-theme-text/50 uppercase font-semibold block">
               {STRINGS.totalValuationLabel}
@@ -91,7 +96,7 @@ export default function CarryOverCard({
                 maximumFractionDigits: 2,
               })}
             </span>
-          </div>
+          </div> */}
 
 	  {/* <button
             type="button"
@@ -103,8 +108,8 @@ export default function CarryOverCard({
               className={`size-3.5 ${isPending ? "animate-spin text-theme-accent" : ""}`}
             />
             <span>{STRINGS.recalcBtn}</span>
-          </button> */}
-        </div>
+          </button>
+        </div> */}
       </div>
 
       {/* Condensed 3-Column Items Table (No Total Footer Row) */}
@@ -115,7 +120,7 @@ export default function CarryOverCard({
               <tr className="border-b border-theme-border/20 text-theme-text/50 uppercase tracking-wider text-[10px]">
                 <th className="py-2.5 px-3">{STRINGS.productCol}</th>
                 <th className="py-2.5 px-3 text-right">{STRINGS.stockLeftCol}</th>
-                <th className="py-2.5 px-3 text-right">{STRINGS.valuationCol}</th>
+		{/* <th className="py-2.5 px-3 text-right">{STRINGS.valuationCol}</th> */}
               </tr>
             </thead>
             <tbody className="divide-y divide-theme-border/10">
@@ -138,13 +143,13 @@ export default function CarryOverCard({
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-theme-text">
                       {item.quantityRemaining.toLocaleString()} {STRINGS.unitsLabel}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-theme-accent">
+		    {/* <td className="py-2.5 px-3 text-right font-mono font-bold text-theme-accent">
                       {STRINGS.currency}{" "}
                       {item.valuation.toLocaleString(undefined, {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
-                    </td>
+                    </td> */}
                   </tr>
                 );
               })}
