@@ -16,11 +16,13 @@ import type { DashboardSummaryDTO } from "@/types";
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  chartTitle: "7-Day Financial Performance & Trends",
-  chartSubtitle: "Daily comparison of revenue, material production costs, and net profit",
-  chartRevenue: "Revenue",
-  chartCost: "Material Cost",
-  chartNet: "Net Profit",
+  // chartTitle: "7-Day Financial Performance & Trends",
+  chartTitle: "ሳምንታዊ አፈጻጸም",
+  // chartSubtitle: "Daily comparison of revenue, material production costs, and net profit",
+  chartSubtitle: "7-Day Financial Performance & Trends",
+  chartRevenue: "ገቢ (Revenue)",
+  chartCost: "ወጪ (Material Cost)",
+  chartNet: "ትርፍ (Net Profit)",
   currency: "ETB",
 };
 
@@ -43,7 +45,7 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
           <h3 className="text-base font-bold text-theme-text">
             {STRINGS.chartTitle}
           </h3>
-          <p className="text-xs text-theme-text/50 mt-0.5">
+	  <p className="text-xs text-theme-text/50 mt-0.5">
             {STRINGS.chartSubtitle}
           </p>
         </div>
@@ -77,6 +79,10 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                 <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
                   <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                </linearGradient>
+		<linearGradient id="costGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#fb7185" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#fb7185" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
@@ -128,6 +134,15 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill="url(#profitGrad)"
+              />
+	      <Area
+                type="monotone"
+                dataKey="cost"
+                name={STRINGS.chartCost}
+                stroke="#fb7185"
+                strokeWidth={2.5}
+                fillOpacity={1}
+                fill="url(#costGrad)"
               />
             </AreaChart>
           </ResponsiveContainer>
