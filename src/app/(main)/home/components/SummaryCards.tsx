@@ -13,13 +13,14 @@ import {
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
+  overviewText: "አጠቃላይ እይታ (Overview)",
   viewDaily: "Daily",
   viewWeekly: "Weekly",
   viewMonthly: "Monthly",
-  kpiRevenueTitle: "Sales Revenue",
-  kpiProfitTitle: "Net Gross Profit",
-  kpiProductionTitle: "Units Produced",
-  kpiInventoryTitle: "Stock Asset Valuation",
+  kpiRevenueTitle: "የሽያጭ ገቢ (Sales Revenue)",
+  kpiProfitTitle: "የተጣራ ትርፍ (Net Gross Profit)",
+  kpiProductionTitle: "የዛሬ ጠቅላላ ምርቶች (Units Produced)",
+  kpiInventoryTitle: "ጠቅላላ ንብረት ዋጋ (Stock Asset Valuation)",
   todayLabel: "Today",
   weekLabel: "Last 7 Days",
   monthLabel: "Last 30 Days",
@@ -98,7 +99,7 @@ export default function SummaryCards({
       {/* Timeframe View Mode Selector */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-theme-text/70 uppercase tracking-wider">
-          Performance Overview
+	  {STRINGS.overviewText}
         </h2>
         <div className="flex items-center gap-1 p-1 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-md">
           {(["daily", "weekly", "monthly"] as const).map((mode) => {
@@ -119,7 +120,7 @@ export default function SummaryCards({
                   <motion.span
                     layoutId="homeViewModeTab"
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-theme-accent shadow-[0_0_12px_rgba(245,158,11,0.4)]"
+                    className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_12px_rgba(245,158,11,0.4)]"
                   />
                 )}
                 <span className="relative z-10">
@@ -145,7 +146,7 @@ export default function SummaryCards({
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: idx * 0.08 }}
-              className={`relative overflow-hidden rounded-2xl border ${card.borderColor} bg-gradient-to-br ${card.color} p-5 backdrop-blur-xl shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-xl`}
+              className={`relative overflow-hidden rounded-2xl //border ${card.borderColor} bg-gradient-to-br ${card.color} p-5 backdrop-blur-xl shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-xl`}
             >
               <div className="flex items-start justify-between">
                 <div>
@@ -160,7 +161,7 @@ export default function SummaryCards({
                   </p>
                 </div>
                 <div
-                  className={`flex size-11 items-center justify-center rounded-2xl border border-white/10 bg-theme-background/60 ${card.iconColor} shadow-inner`}
+                  className={`flex size-11 items-center justify-center rounded-2xl //border border-white/10 bg-theme-background/60 ${card.iconColor} shadow-inner`}
                 >
                   <Icon className="size-6" />
                 </div>
