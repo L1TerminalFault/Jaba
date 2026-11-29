@@ -23,6 +23,7 @@ interface RbacContextValue {
   isLoading: boolean;
   isSignedIn: boolean;
   userId: string | null;
+  firstName: string | null;
 }
 
 const defaultPermissions = getPermissions(null);
@@ -33,6 +34,7 @@ const RbacContext = createContext<RbacContextValue>({
   isLoading: true,
   isSignedIn: false,
   userId: null,
+  firstName: null,
 });
 
 /**
@@ -96,6 +98,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
         isLoading: true,
         isSignedIn: false,
         userId: null,
+	firstName: null,
       };
     }
 
@@ -106,6 +109,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
         isLoading: false,
         isSignedIn: false,
         userId: null,
+	firstName: null,
       };
     }
 
@@ -128,6 +132,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
       isLoading: stillResolving,
       isSignedIn: true,
       userId: user.id,
+      firstName: user.firstName,
     };
   }, [isLoaded, isSignedIn, user, serverPerms, clientRole, fetchingServer]);
 
