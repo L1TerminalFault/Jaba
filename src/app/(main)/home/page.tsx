@@ -18,8 +18,10 @@ import { MdOutlineSync, MdOutlineNotifications } from "react-icons/md";
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  pageTitle: "Operations Dashboard",
-  pageSubtitle: "Live tracking of production, inventory carryover, and sales profitability",
+  greetingText: "Welcome",
+  // pageTitle: "Dashboard",
+  // pageSubtitle: "Live tracking of production, inventory carryover, and sales profitability",
+  pageSubtitle: "Dashboard",
   refreshBtn: "Refresh",
   notificationsBtn: "Notifications",
   loadingText: "Loading dashboard metrics...",
@@ -52,7 +54,7 @@ function getCarryOverWindow(now: Date = new Date()): {
 
 export default function HomePage() {
   const router = useRouter();
-  const { permissions, isLoading: rbacLoading } = usePermissions();
+  const { permissions, firstName, isLoading: rbacLoading } = usePermissions();
 
   const [data, setData] = useState<DashboardSummaryDTO | null>(null);
   const [carryOverPeriod, setCarryOverPeriod] = useState<"today" | "yesterday">(
@@ -126,7 +128,7 @@ export default function HomePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-theme-text">
-            {STRINGS.pageTitle}
+            {STRINGS.greetingText + ", " + firstName || ""}
           </h1>
           <p className="text-xs sm:text-sm text-theme-text/60 mt-1">
             {STRINGS.pageSubtitle}
@@ -152,7 +154,7 @@ export default function HomePage() {
             <MdOutlineNotifications className="size-4 text-theme-accent" />
             <span>{STRINGS.notificationsBtn}</span>
             {notificationWarningCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black font-mono">
+              <span className="//px-1.5 //py-0.2 rounded-full //bg-amber-500/20 text-amber-300 //border border-amber-500/40 text-[10px] font-black font-mono">
                 {notificationWarningCount}
               </span>
             )}
