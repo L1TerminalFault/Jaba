@@ -80,15 +80,16 @@ export default function ReportList({ items }: ReportListProps) {
           >
             {/* Left side: Human-readable action & summary */}
             <div className="flex items-start gap-3 min-w-0">
-              <div className={`mt-0.5 flex size-8 items-center justify-center rounded-xl bg-theme-background/60 border border-theme-border/40 shrink-0 ${iconColor}`}>
+	      {/* <div className={`mt-0.5 flex size-8 items-center justify-center rounded-xl bg-theme-background/60 border border-theme-border/40 shrink-0 ${iconColor}`}>
                 <TypeIcon className="size-4" />
-              </div>
+              </div> */}
 
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}`}
+                    className={`flex gap-1 items-center text-[10px] font-bold px-2 py-0.5 rounded-full //border ${badgeClass}`}
                   >
+                    <TypeIcon className="size-3" />
                     {typeLabel}
                   </span>
 
@@ -108,10 +109,10 @@ export default function ReportList({ items }: ReportListProps) {
                   {item.headline}
                 </p>
 
-                <p className="text-xs text-theme-text/65 font-medium">
+		{/* <p className="text-xs text-theme-text/65 font-medium">
                   {item.summary}
                   {item.note ? ` • "${item.note}"` : ""}
-                </p>
+                </p> */}
               </div>
             </div>
 
