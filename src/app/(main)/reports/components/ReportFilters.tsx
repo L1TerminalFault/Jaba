@@ -50,7 +50,7 @@ export default function ReportFilters({
       </div>
 
       {/* Activity Type Filter Tabs (with Framer Motion sliding pill) */}
-      <div className="flex items-center gap-1 p-1 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-md overflow-x-auto">
+      <div className="flex self-end items-center gap-1 p-1 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-md overflow-x-auto">
         {typeTabs.map((tab) => {
           const active = type === tab.value;
 
