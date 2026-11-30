@@ -112,12 +112,12 @@ class Logger {
     fn: () => Promise<T>
   ): Promise<T> {
     const start = performance.now();
-    this.info(tag, `🚀 START: ${actionName}`, { action: actionName, data: inputs });
+    this.info(tag, `START: ${actionName}`, { action: actionName, data: inputs });
 
     try {
       const result = await fn();
       const durationMs = Math.round((performance.now() - start) * 100) / 100;
-      this.info(tag, `✅ SUCCESS: ${actionName} (${durationMs}ms)`, {
+      this.info(tag, `SUCCESS: ${actionName} (${durationMs}ms)`, {
         action: actionName,
         durationMs,
         data: result,
@@ -125,7 +125,7 @@ class Logger {
       return result;
     } catch (err: unknown) {
       const durationMs = Math.round((performance.now() - start) * 100) / 100;
-      this.error(tag, `💥 FAILED: ${actionName} (${durationMs}ms)`, {
+      this.error(tag, `FAILED: ${actionName} (${durationMs}ms)`, {
         action: actionName,
         durationMs,
         error: err,
