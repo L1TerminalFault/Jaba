@@ -38,7 +38,7 @@ export default function ThemeSelector() {
               onClick={() => setTheme(t)}
               className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer shadow-sm ${
                 isSelected
-                  ? "border-theme-accent bg-theme-accent/15 ring-2 ring-theme-accent/30 font-bold"
+                  ? "border-theme-accent bg-theme-accent/15 //ring-2 ring-theme-accent/30 font-bold"
                   : "border-theme-border/40 bg-theme-card/40 hover:border-theme-accent/50 hover:bg-theme-card/70"
               }`}
             >
@@ -51,9 +51,9 @@ export default function ThemeSelector() {
                   <span className="text-sm font-bold text-theme-text block">
                     {t.name}
                   </span>
-                  <span className="text-[10px] text-theme-text/40 font-mono">
+		  {/* <span className="text-[10px] text-theme-text/40 font-mono">
                     Bg: {t.bg} • Accent: {t.accent}
-                  </span>
+                  </span> */}
                 </div>
               </div>
 
