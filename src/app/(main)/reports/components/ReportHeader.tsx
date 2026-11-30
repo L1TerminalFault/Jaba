@@ -7,7 +7,7 @@ import { MdOutlineSync, MdOutlineSummarize } from "react-icons/md";
 // ============================================================================
 const STRINGS = {
   title: "Activity Reports",
-  subtitle: "Human-readable feed of raw material buys, production batches, and customer sales",
+  subtitle: "Feed of raw material buys, production batches, and customer sales",
   refreshBtn: "Refresh",
   allCount: "Total Events",
   buysCount: "Buys",
@@ -28,7 +28,7 @@ export default function ReportHeader({
 }: ReportHeaderProps) {
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <MdOutlineSummarize className="size-6 text-theme-accent" />
@@ -45,16 +45,16 @@ export default function ReportHeader({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs sm:text-sm font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95 disabled:opacity-50"
+          className="flex self-start items-center gap-2 //px-4 //py-2 p-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95 disabled:opacity-50"
         >
-          <MdOutlineSync className={`size-4 ${loading ? "animate-spin text-theme-accent" : ""}`} />
-          <span>{STRINGS.refreshBtn}</span>
+          <MdOutlineSync className={`size-4 shrink-1 ${loading ? "animate-spin text-theme-accent" : ""}`} />
+	  {/* <span>{STRINGS.refreshBtn}</span> */}
         </button>
       </div>
 
       {/* Summary Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-md">
+        <div className="p-3 rounded-2xl //border border-theme-border/40 bg-theme-card/60 backdrop-blur-md">
           <span className="text-[10px] text-theme-text/50 font-semibold uppercase tracking-wider block">
             {STRINGS.allCount}
           </span>
@@ -63,7 +63,7 @@ export default function ReportHeader({
           </span>
         </div>
 
-        <div className="p-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 backdrop-blur-md">
+        <div className="p-3 rounded-2xl //border border-amber-500/30 bg-amber-500/5 backdrop-blur-md">
           <span className="text-[10px] text-amber-400 font-semibold uppercase tracking-wider block">
             {STRINGS.buysCount}
           </span>
@@ -72,7 +72,7 @@ export default function ReportHeader({
           </span>
         </div>
 
-        <div className="p-3 rounded-2xl border border-blue-500/30 bg-blue-500/5 backdrop-blur-md">
+        <div className="p-3 rounded-2xl //border border-blue-500/30 bg-blue-500/5 backdrop-blur-md">
           <span className="text-[10px] text-blue-400 font-semibold uppercase tracking-wider block">
             {STRINGS.productionsCount}
           </span>
@@ -81,7 +81,7 @@ export default function ReportHeader({
           </span>
         </div>
 
-        <div className="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 backdrop-blur-md">
+        <div className="p-3 rounded-2xl //border border-emerald-500/30 bg-emerald-500/5 backdrop-blur-md">
           <span className="text-[10px] text-emerald-400 font-semibold uppercase tracking-wider block">
             {STRINGS.salesCount}
           </span>
