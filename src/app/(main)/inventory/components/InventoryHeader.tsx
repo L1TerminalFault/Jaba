@@ -16,7 +16,7 @@ import { usePermissions } from "@/lib/rbac-client";
 // ============================================================================
 const STRINGS = {
   title: "Live Inventory & Stock Balances",
-  subtitle: "Real-time tracking of finished manufactured goods and warehouse raw materials",
+  subtitle: "Tracking of finished manufactured goods and warehouse raw materials",
   tabProducts: "Products",
   tabMaterials: "Raw Materials",
   batchPurchaseBtn: "Batch Purchase",
