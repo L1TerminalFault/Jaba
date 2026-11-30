@@ -9,7 +9,7 @@ import { FiShield, FiUserCheck, FiAlertCircle } from "react-icons/fi";
 // ============================================================================
 const STRINGS = {
   sectionTitle: "Account & Role Access",
-  sectionSubtitle: "Role permissions resolved from Clerk session and environment configuration",
+  sectionSubtitle: "Role permissions and environment configuration",
   signedOutText: "Sign in using the top bar to activate role-based inventory and operations access.",
   userIdLabel: "User ID:",
   assignedRoleLabel: "Active Role:",
@@ -56,7 +56,7 @@ export default function RoleStatusCard() {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
+            <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
               <span className="text-theme-text/60 font-semibold">
                 {STRINGS.assignedRoleLabel}
               </span>
@@ -76,7 +76,7 @@ export default function RoleStatusCard() {
             </div>
 
             {userId && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
+              <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
                 <span className="text-theme-text/60 font-semibold">
                   {STRINGS.userIdLabel}
                 </span>
