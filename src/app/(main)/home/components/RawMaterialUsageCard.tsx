@@ -125,7 +125,7 @@ export default function RawMaterialUsageCard({
                     {item.name}
                   </h4>
 
-                  {item.isOverDailyBudget ? (
+                  {/* item.isOverDailyBudget ? (
                     <span
                       title={
                         daysLeft !== null
@@ -145,7 +145,7 @@ export default function RawMaterialUsageCard({
                       <FiCheckCircle className="size-3" />
                       <span>{STRINGS.normalPaceLabel}</span>
                     </span>
-                  )}
+                  ) */}
                 </div>
 
                 {/* Progress bar against daily allowance */}
@@ -162,7 +162,21 @@ export default function RawMaterialUsageCard({
                       }`}
                     />
                   </div>
-                  {daysLeft !== null && (
+                  <div>
+		  {/* <span className="text-[10px] text-theme-text/45 block">
+                      {STRINGS.usedTodayLabel}
+                    </span> */}
+                    <span
+                      className={`font-mono font-bold ${
+                        item.isOverDailyBudget
+                          ? "text-amber-300"
+                          : "text-theme-text"
+                      }`}
+                    >
+                      {formatWithAutoUnit(item.usedToday, item.unit)}
+                    </span>
+                  </div>
+                  {/* daysLeft !== null && (
                     <div className="flex items-center justify-end text-[10px] text-theme-text/50 font-mono">
                       <span
                         className={
@@ -173,11 +187,11 @@ export default function RawMaterialUsageCard({
                         {daysLeft} {STRINGS.daysLeftSuffix}
                       </span>
                     </div>
-                  )}
+                  ) */}
                 </div>
 
                 {/* Metrics row */}
-                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-theme-border/20 text-[11px]">
+		{/* <div className="grid grid-cols-3 gap-2 pt-1 border-t border-theme-border/20 text-[11px]">
                   <div>
                     <span className="text-[10px] text-theme-text/45 block">
                       {STRINGS.usedTodayLabel}
@@ -215,14 +229,14 @@ export default function RawMaterialUsageCard({
                       {formatWithAutoUnit(item.currentStock, item.unit)}
                     </span>
                   </div>
-                </div>
+                </div> */}
               </motion.div>
             );
           })}
         </div>
       ) : (
         <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-theme-border/30 bg-theme-background/30 text-xs text-theme-text/55">
-          <FiCheckCircle className="size-4 text-theme-accent shrink-0" />
+	  {/* <FiCheckCircle className="size-4 text-theme-accent shrink-0" /> */}
           <span>{STRINGS.emptyText}</span>
         </div>
       )}
