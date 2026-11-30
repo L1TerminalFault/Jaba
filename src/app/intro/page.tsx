@@ -155,7 +155,7 @@ export default function IntroPage() {
 	  {/* <p className="mt-2 text-xs font-semibold tracking-widest text-amber-400/90 uppercase md:text-sm">
             {STRINGS.subtitle}
           </p> */}
-          <p className="mt-1 text-[11px] text-zinc-400 tracking-wider">
+          <p className="mt-1 italic text-base text-zinc-400 tracking-wider">
             {STRINGS.tagline}
           </p>
         </div>
