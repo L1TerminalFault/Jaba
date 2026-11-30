@@ -11,7 +11,7 @@ const STRINGS = {
   sectionTitle: "Account & Role Access",
   sectionSubtitle: "Role permissions resolved from Clerk session and environment configuration",
   signedOutText: "Sign in using the top bar to activate role-based inventory and operations access.",
-  userIdLabel: "Clerk User ID:",
+  userIdLabel: "User ID:",
   assignedRoleLabel: "Active Role:",
   noRoleBadge: "No Role Assigned",
   noRoleHint: "Assign publicMetadata.role in Clerk Dashboard (admin, sale, producer, staff) or configure SUPER_ADMIN_CLERK_ID in .env.",
@@ -63,12 +63,12 @@ export default function RoleStatusCard() {
               {isLoading ? (
                 <span className="text-theme-text/50 font-mono">...</span>
               ) : role ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent border border-theme-accent/40 font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent //border border-theme-accent/40 font-bold">
                   <FiUserCheck className="size-3.5" />
                   {STRINGS.roleTitles[role]}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 //border border-rose-500/30 font-bold">
                   <FiAlertCircle className="size-3.5" />
                   {STRINGS.noRoleBadge}
                 </span>
