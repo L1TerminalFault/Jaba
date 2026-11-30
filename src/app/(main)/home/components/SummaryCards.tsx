@@ -74,15 +74,15 @@ export default function SummaryCards({
       iconColor: activeProfit >= 0 ? "text-emerald-400" : "text-rose-400",
       borderColor: activeProfit >= 0 ? "border-emerald-500/30" : "border-rose-500/30",
     },
-    {
-      title: STRINGS.kpiProductionTitle,
-      value: `${data.todayUnitsProduced.toLocaleString()} units`,
-      subtitle: `${data.todayProductionCount} production batches today`,
-      icon: MdOutlineSoupKitchen,
-      color: "from-blue-500/20 to-blue-500/5",
-      iconColor: "text-blue-400",
-      borderColor: "border-blue-500/30",
-    },
+    // {
+    //   title: STRINGS.kpiProductionTitle,
+    //   value: `${data.todayUnitsProduced.toLocaleString()} units`,
+    //   subtitle: `${data.todayProductionCount} production batches today`,
+    //   icon: MdOutlineSoupKitchen,
+    //   color: "from-blue-500/20 to-blue-500/5",
+    //   iconColor: "text-blue-400",
+    //   borderColor: "border-blue-500/30",
+    // },
     {
       title: STRINGS.kpiInventoryTitle,
       value: `${STRINGS.currency} ${totalStockValuation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -156,9 +156,9 @@ export default function SummaryCards({
                   <h3 className="mt-2 text-2xl font-black tracking-tight text-theme-text">
                     {card.value}
                   </h3>
-                  <p className="mt-1.5 text-xs text-theme-text/50 font-medium">
+		  {/* <p className="mt-1.5 text-xs text-theme-text/50 font-medium">
                     {card.subtitle}
-                  </p>
+                  </p> */}
                 </div>
                 <div
                   className={`flex size-11 items-center justify-center rounded-2xl //border border-white/10 bg-theme-background/60 ${card.iconColor} shadow-inner`}
