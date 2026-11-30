@@ -8,10 +8,12 @@ import { MdOutlineWarningAmber, MdCheckCircleOutline } from "react-icons/md";
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  title: "Low Stock Inventory Alerts",
+  // title: "Low Stock Inventory Alerts",
+  title: "ዝቅተኛ የእቃ ክምችት",
   safeText: "All material and product stocks are currently above safety thresholds.",
-  materialTag: "Raw Material",
-  productTag: "Product",
+  subtitle: "Low Stock Inventory Alerts",
+  materialTag: "ጥሬ ዕቃ (Raw Material)",
+  productTag: "ምርት (Product)",
   thresholdLabel: "Min threshold",
 };
 
@@ -27,14 +29,17 @@ export default function LowStockAlerts({ alerts }: LowStockAlertsProps) {
       transition={{ duration: 0.5, delay: 0.4 }}
       className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl"
     >
-      <div className="flex items-center gap-2 mb-4">
-        <MdOutlineWarningAmber className="size-5 text-amber-400" />
-        <h3 className="text-base font-bold text-theme-text">{STRINGS.title}</h3>
-        {alerts.length > 0 && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold">
-            {alerts.length} Warnings
-          </span>
-        )}
+      <div className="flex flex-col gap-2 mb-4">
+        <div className="flex items-center gap-2">
+          <MdOutlineWarningAmber className="size-5 text-amber-400" />
+          <h3 className="text-base font-bold text-theme-text">{STRINGS.title}</h3>
+          {/* alerts.length > 0 && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold">
+              {alerts.length} Warnings
+            </span>
+          ) */}
+	</div>
+        <p className="text-xs text-theme-text/55 mb-1">{STRINGS.subtitle}</p>
       </div>
 
       {alerts.length > 0 ? (
@@ -51,25 +56,25 @@ export default function LowStockAlerts({ alerts }: LowStockAlertsProps) {
                 <h4 className="text-sm font-bold text-theme-text mt-0.5">
                   {alert.name}
                 </h4>
-                <p className="text-[11px] text-theme-text/50 font-mono mt-0.5">
+		{/* <p className="text-[11px] text-theme-text/50 font-mono mt-0.5">
                   {STRINGS.thresholdLabel}: {alert.threshold} {alert.unit}
-                </p>
+                </p> */}
               </div>
 
               <div className="text-right">
                 <span className="text-base font-black text-rose-400 font-mono block">
-                  {alert.currentStock.toLocaleString()}
+                  {alert.currentStock.toLocaleString()} {alert.unit}
                 </span>
-                <span className="text-[10px] text-theme-text/45 font-medium">
+		{/* <span className="text-[10px] text-theme-text/45 font-medium">
                   {alert.unit}
-                </span>
+                </span> */}
               </div>
             </div>
           ))}
         </div>
       ) : (
         <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-300">
-          <MdCheckCircleOutline className="size-5 text-emerald-400 shrink-0" />
+	{/* <MdCheckCircleOutline className="size-5 text-emerald-400 shrink-0" /> */}
           <span>{STRINGS.safeText}</span>
         </div>
       )}
