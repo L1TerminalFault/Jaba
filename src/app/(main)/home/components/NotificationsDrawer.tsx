@@ -76,19 +76,19 @@ export default function NotificationsDrawer({
             {/* Header */}
             <div className="flex items-center justify-between gap-3 border-b border-theme-border/40 px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-theme-accent/15 border border-theme-accent/35 text-theme-accent">
+	        {/* <div className="flex size-9 items-center justify-center rounded-xl bg-theme-accent/15 border border-theme-accent/35 text-theme-accent">
                   <FiBell className="size-4.5" />
-                </div>
+                </div> */}
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm sm:text-base font-bold text-theme-text">
                       {STRINGS.title}
                     </h2>
-                    {totalWarnings > 0 && (
+                    {/* totalWarnings > 0 && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
                         {totalWarnings}
                       </span>
-                    )}
+                    ) */}
                   </div>
                   <p className="text-[11px] text-theme-text/55">
                     {STRINGS.subtitle}
@@ -119,7 +119,7 @@ export default function NotificationsDrawer({
 
                 {activeUsage.length > 0 ? (
                   <div className="space-y-2.5">
-                    {activeUsage.map((item) => {
+                    {activeUsage.filter(item => item.isOverDailyBudget).map((item) => {
                       const pct =
                         item.recommendedDailyLimit > 0
                           ? Math.round(item.usageRatio * 100)
@@ -147,7 +147,7 @@ export default function NotificationsDrawer({
                               {item.name}
                             </span>
 
-                            {item.isOverDailyBudget ? (
+                            {/* item.isOverDailyBudget ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
                                 <FiAlertTriangle className="size-3 text-amber-400" />
                                 <span>
@@ -160,7 +160,7 @@ export default function NotificationsDrawer({
                                 <FiCheckCircle className="size-3" />
                                 <span>{STRINGS.normalPaceBadge}</span>
                               </span>
-                            )}
+                            ) */}
                           </div>
 
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-theme-text/75">
@@ -177,7 +177,7 @@ export default function NotificationsDrawer({
                               </strong>
                             </span>
 
-                            {item.recommendedDailyLimit > 0 && (
+                            {/* item.recommendedDailyLimit > 0 && (
                               <span className="text-theme-text/55">
                                 {STRINGS.dailyLimitLabel}{" "}
                                 {formatWithAutoUnit(
@@ -186,15 +186,15 @@ export default function NotificationsDrawer({
                                 )}{" "}
                                 {STRINGS.perDay}
                               </span>
-                            )}
+                            ) */}
                           </div>
 
-                          {daysLeft !== null && (
+                          {/* daysLeft !== null && (
                             <div className="text-[10px] font-mono text-right text-theme-text/55">
                               {STRINGS.daysLeftPrefix}
                               {daysLeft} {STRINGS.daysLeftSuffix}
                             </div>
-                          )}
+                          ) */}
                         </div>
                       );
                     })}
@@ -232,26 +232,26 @@ export default function NotificationsDrawer({
                           <h4 className="text-xs font-bold text-theme-text mt-0.5">
                             {alert.name}
                           </h4>
-                          <p className="text-[10px] text-theme-text/50 font-mono mt-0.5">
+			  {/* <p className="text-[10px] text-theme-text/50 font-mono mt-0.5">
                             {STRINGS.thresholdLabel}: {alert.threshold}{" "}
                             {alert.unit || "pcs"}
-                          </p>
+                          </p> */}
                         </div>
 
                         <div className="text-right font-mono">
                           <span className="text-sm font-black text-rose-400 block">
-                            {alert.currentStock.toLocaleString()}
+                            {alert.currentStock.toLocaleString()} {alert.unit || "pcs"}
                           </span>
-                          <span className="text-[10px] text-theme-text/50">
+			  {/* <span className="text-[10px] text-theme-text/50">
                             {alert.unit || "pcs"}
-                          </span>
+                          </span> */}
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5 p-3.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 text-xs text-emerald-300">
-                    <FiCheckCircle className="size-4 text-emerald-400 shrink-0" />
+		    {/* <FiCheckCircle className="size-4 text-emerald-400 shrink-0" /> */}
                     <span>{STRINGS.noAlertsText}</span>
                   </div>
                 )}
