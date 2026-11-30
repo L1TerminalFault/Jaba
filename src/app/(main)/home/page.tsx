@@ -125,7 +125,7 @@ export default function HomePage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-theme-text">
             {STRINGS.greetingText + ", " + firstName || ""}
@@ -140,24 +140,29 @@ export default function HomePage() {
             type="button"
             onClick={fetchDashboard}
             disabled={loading || isPending}
-            className="flex items-center gap-2 px-4 py-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-2 //px-4 //py-2 p-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95 disabled:opacity-50"
           >
             <MdOutlineSync className={`size-4 ${loading ? "animate-spin text-theme-accent" : ""}`} />
-            <span>{STRINGS.refreshBtn}</span>
+	    {/* <span>{STRINGS.refreshBtn}</span> */}
           </button>
 
           <button
             type="button"
             onClick={() => setShowNotifications(true)}
-            className="relative flex items-center gap-2 px-4 py-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95"
+            className="relative flex items-center gap-2 //px-4 //py-2 p-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95"
           >
             <MdOutlineNotifications className="size-4 text-theme-accent" />
-            <span>{STRINGS.notificationsBtn}</span>
+	    {notificationWarningCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+                {notificationWarningCount}
+              </span>
+            )}
+	    {/* <span>{STRINGS.notificationsBtn}</span>
             {notificationWarningCount > 0 && (
               <span className="//px-1.5 //py-0.2 rounded-full //bg-amber-500/20 text-amber-300 //border border-amber-500/40 text-[10px] font-black font-mono">
                 {notificationWarningCount}
               </span>
-            )}
+            ) */}
           </button>
         </div>
       </div>
