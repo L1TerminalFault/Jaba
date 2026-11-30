@@ -74,7 +74,7 @@ export default function ProductStockList({
                 <tr className="border-b border-theme-border/30 text-theme-text/50 uppercase tracking-wider text-[10px] sm:text-[11px] bg-theme-background/30">
                   <th className="py-3 px-4">{STRINGS.productCol}</th>
                   <th className="py-3 px-4 text-right">{STRINGS.stockCol}</th>
-                  <th className="py-3 px-4 text-right">{STRINGS.valuationCol}</th>
+		  {/* <th className="py-3 px-4 text-right">{STRINGS.valuationCol}</th> */}
                   {showActions && (
                     <th className="py-3 px-4 text-center">{STRINGS.actionsCol}</th>
                   )}
@@ -117,10 +117,10 @@ export default function ProductStockList({
                                   {STRINGS.outOfStockBadge}
                                 </span>
                               )}
-                              <span className="text-theme-border/60 text-[10px]">•</span>
+			      {/* <span className="text-theme-border/60 text-[10px]">•</span>
                               <span className="text-[10px] text-theme-text/45">
                                 {prod.recipe.length} {STRINGS.ingredientsSuffix}
-                              </span>
+                              </span> */}
                             </div>
                           </div>
                         </div>
@@ -139,14 +139,14 @@ export default function ProductStockList({
                         </span>
                       </td>
 
-                      {/* Stock Valuation */}
+                      {/* Stock Valuation
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-theme-accent">
                         {STRINGS.currency}{" "}
                         {valuation.toLocaleString(undefined, {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
-                      </td>
+                      </td> */}
 
                       {/* Actions: Sell & Produce (Role-restricted) */}
                       {showActions && (
