@@ -11,7 +11,9 @@
 export type UserRole =
   | "super_admin"
   | "admin"
-  | "sale"
+  | "storekeeper"
+  /// Deprecated
+  // | "sale"
   | "producer"
   | "staff";
 
@@ -23,7 +25,9 @@ export interface UserPermissions {
   canViewHome: boolean;
   canViewInventory: boolean;
   canViewCatalogue: boolean;
+  canViewTransactions: boolean;
   canViewReports: boolean;
+  canViewCarryover: boolean;
   canViewLogs: boolean;
   canViewSettings: boolean;
 
@@ -31,19 +35,25 @@ export interface UserPermissions {
   canViewRawMaterials: boolean;
 
   // Operational actions
-  canSell: boolean;
+  /// Deprecated
+  // canSell: boolean;
+  canDispatchMaterials: boolean;
   canProduce: boolean;
+  canManageCarryover: boolean;
   canPurchaseRawMaterials: boolean;
 
-  // Administrative actions
+  // Administrative & void actions
   canVoidTransactions: boolean;
+  canVoidAnyTransaction: boolean;
   canManageUsers: boolean;
 }
 
 const VALID_ROLES: ReadonlySet<string> = new Set([
   "super_admin",
   "admin",
-  "sale",
+  "storekeeper",
+  /// Deprecated
+  // "sale",
   "producer",
   "staff",
 ]);
@@ -54,8 +64,13 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   "super-admin": "super_admin",
   "super admin": "super_admin",
   admin: "admin",
-  sale: "sale",
-  sales: "sale",
+  storekeeper: "storekeeper",
+  store_keeper: "storekeeper",
+  "store-keeper": "storekeeper",
+  "store keeper": "storekeeper",
+  /// Deprecated
+  // sale: "sale",
+  // sales: "sale",
   producer: "producer",
   producers: "producer",
   chef: "producer",
@@ -92,14 +107,18 @@ export function getPermissions(role: UserRole | null): UserPermissions {
         canViewHome: true,
         canViewInventory: true,
         canViewCatalogue: true,
+        canViewTransactions: true,
         canViewReports: true,
+        canViewCarryover: true,
         canViewLogs: true,
         canViewSettings: true,
         canViewRawMaterials: true,
-        canSell: true,
+        canDispatchMaterials: true,
         canProduce: true,
+        canManageCarryover: true,
         canPurchaseRawMaterials: true,
         canVoidTransactions: true,
+        canVoidAnyTransaction: true,
         canManageUsers: true,
       };
 
@@ -109,33 +128,59 @@ export function getPermissions(role: UserRole | null): UserPermissions {
         canViewHome: true,
         canViewInventory: true,
         canViewCatalogue: true,
+        canViewTransactions: true,
         canViewReports: true,
+        canViewCarryover: false,
         canViewLogs: false,
         canViewSettings: true,
         canViewRawMaterials: true,
-        canSell: false,
+        canDispatchMaterials: false,
         canProduce: false,
+        canManageCarryover: false,
         canPurchaseRawMaterials: true,
         canVoidTransactions: true,
+        canVoidAnyTransaction: false,
         canManageUsers: false,
       };
 
-    case "sale":
+    case "storekeeper":
       return {
         role,
         canViewHome: false,
         canViewInventory: true,
         canViewCatalogue: false,
+        canViewTransactions: true,
         canViewReports: false,
+        canViewCarryover: false,
         canViewLogs: false,
         canViewSettings: true,
-        canViewRawMaterials: false,
-        canSell: true,
+        canViewRawMaterials: true,
+        canDispatchMaterials: true,
         canProduce: false,
+        canManageCarryover: false,
         canPurchaseRawMaterials: false,
-        canVoidTransactions: false,
+        canVoidTransactions: true,
+        canVoidAnyTransaction: false,
         canManageUsers: false,
       };
+
+    /// Deprecated
+    // case "sale":
+    //   return {
+    //     role,
+    //     canViewHome: false,
+    //     canViewInventory: true,
+    //     canViewCatalogue: false,
+    //     canViewReports: false,
+    //     canViewLogs: false,
+    //     canViewSettings: true,
+    //     canViewRawMaterials: false,
+    //     canSell: true,
+    //     canProduce: false,
+    //     canPurchaseRawMaterials: false,
+    //     canVoidTransactions: false,
+    //     canManageUsers: false,
+    //   };
 
     case "producer":
       return {
@@ -143,32 +188,40 @@ export function getPermissions(role: UserRole | null): UserPermissions {
         canViewHome: false,
         canViewInventory: true,
         canViewCatalogue: false,
+        canViewTransactions: true,
         canViewReports: false,
+        canViewCarryover: true,
         canViewLogs: false,
         canViewSettings: true,
         canViewRawMaterials: true,
-        canSell: false,
+        canDispatchMaterials: false,
         canProduce: true,
+        canManageCarryover: true,
         canPurchaseRawMaterials: false,
-        canVoidTransactions: false,
+        canVoidTransactions: true,
+        canVoidAnyTransaction: false,
         canManageUsers: false,
       };
 
     case "staff":
-      // Merged roles of Sale + Producers/Chefs
+      // Merged roles of Storekeeper + Producers/Chefs
       return {
         role,
         canViewHome: false,
         canViewInventory: true,
         canViewCatalogue: false,
+        canViewTransactions: true,
         canViewReports: false,
+        canViewCarryover: true,
         canViewLogs: false,
         canViewSettings: true,
         canViewRawMaterials: true,
-        canSell: true,
+        canDispatchMaterials: true,
         canProduce: true,
+        canManageCarryover: true,
         canPurchaseRawMaterials: false,
-        canVoidTransactions: false,
+        canVoidTransactions: true,
+        canVoidAnyTransaction: false,
         canManageUsers: false,
       };
 
@@ -179,14 +232,18 @@ export function getPermissions(role: UserRole | null): UserPermissions {
         canViewHome: false,
         canViewInventory: false,
         canViewCatalogue: false,
+        canViewTransactions: false,
         canViewReports: false,
+        canViewCarryover: false,
         canViewLogs: false,
         canViewSettings: true,
         canViewRawMaterials: false,
-        canSell: false,
+        canDispatchMaterials: false,
         canProduce: false,
+        canManageCarryover: false,
         canPurchaseRawMaterials: false,
         canVoidTransactions: false,
+        canVoidAnyTransaction: false,
         canManageUsers: false,
       };
   }
