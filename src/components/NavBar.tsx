@@ -6,6 +6,7 @@ import {
   FiHome,
   FiBox,
   FiBookOpen,
+  FiRepeat,
   FiFileText,
   FiActivity,
   FiSettings,
@@ -20,6 +21,7 @@ const STRINGS = {
   home: "Home",
   inventory: "Inventory",
   catalogue: "Catalogue",
+  transactions: "Transactions",
   reports: "Reports",
   logs: "Logs",
   settings: "Settings",
@@ -48,8 +50,8 @@ const routes: NavRoute[] = [
     permissionKey: "canViewInventory",
     activeMatch: (path) =>
       path.startsWith("/inventory") ||
-      path.startsWith("/products") ||
-      path.startsWith("/materials"),
+      path.startsWith("/materials") ||
+      path.startsWith("/carryover"),
   },
   {
     name: STRINGS.catalogue,
@@ -57,6 +59,13 @@ const routes: NavRoute[] = [
     icon: FiBookOpen,
     permissionKey: "canViewCatalogue",
     activeMatch: (path) => path.startsWith("/catalogue"),
+  },
+  {
+    name: STRINGS.transactions,
+    href: "/transactions",
+    icon: FiRepeat,
+    permissionKey: "canViewTransactions",
+    activeMatch: (path) => path.startsWith("/transactions"),
   },
   {
     name: STRINGS.reports,
@@ -87,7 +96,7 @@ export default function NavBar() {
   const { permissions } = usePermissions();
 
   const visibleRoutes = routes.filter(
-    (route) => permissions[route.permissionKey]
+    (route) => permissions[route.permissionKey],
   );
 
   return (
@@ -97,7 +106,7 @@ export default function NavBar() {
       transition={{ duration: 0.6, ease: "easeOut" }}
       className="fixed bottom-0 left-0 right-0 z-40 w-full"
     >
-      <div className="flex w-full items-stretch border-t border-theme-border/40 bg-theme-card/85 backdrop-blur-2xl shadow-[0_-4px_24px_rgba(0,0,0,0.35)] max-w-7xl mx-auto md:rounded-t-2xl md:border-x overflow-x-auto scrollbar-hidden">
+      <div className="flex w-full items-stretch border-t border-theme-border/40 bg-theme-card/85 backdrop-blur-2xl shadow-[0_-4px_24px_rgba(0,0,0,0.35)] max-w-7xl mx-auto //md: rounded-t-2xl md:border-x overflow-x-auto scrollbar-hidden">
         {visibleRoutes.map((route) => {
           const active = route.activeMatch(pathname);
           const Icon = route.icon;
@@ -117,7 +126,7 @@ export default function NavBar() {
                 <motion.span
                   layoutId="navTab"
                   transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  className="absolute top-0 left-1/2 -translate-x-1/2 h-1 w-10 sm:w-12 rounded-full bg-theme-accent shadow-[0_0_12px_rgba(245,158,11,0.6)]"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 h-1 w-10 sm:w-12 rounded-full bg-theme-accent //shadow-[0_0_12px_rgba(245,158,11,0.6)]"
                 />
               )}
               <Icon className="size-4.5 sm:size-5" />
