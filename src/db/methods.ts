@@ -3,13 +3,20 @@ import { dbConnect } from "./connection";
 import {
   RawMaterial,
   OutputProduct,
+  Department,
   ProductPrice,
   RawMaterialPrice,
   RawMaterialStock,
-  ProductStock,
+  ProductionFloorStock,
+  /// Deprecated
+  // ProductStock,
   RawMaterialTransaction,
+  MaterialDispatch,
   ProductionEntry,
-  SaleTransaction,
+  DailyCarryover,
+  MonthlySummaryReport,
+  /// Deprecated
+  // SaleTransaction,
 } from "./model";
 import {
   withTransaction,
@@ -19,36 +26,52 @@ import {
 } from "@/lib/transactions";
 import { toPlainObject, decimalToNumber } from "@/lib/serialize";
 import { formatWithAutoUnit } from "@/lib/units";
-import { logger } from "@/lib/logger";
 import type {
   RawMaterialDTO,
   OutputProductDTO,
+  DepartmentDTO,
   ProductPriceDTO,
   MaterialUsageDTO,
   RawMaterialPriceDTO,
   RawMaterialStockDTO,
-  ProductStockDTO,
+  ProductionFloorStockDTO,
+  /// Deprecated
+  // ProductStockDTO,
   RawMaterialTransactionDTO,
+  MaterialDispatchDTO,
   ProductionEntryDTO,
-  SaleTransactionDTO,
+  DailyCarryoverDTO,
+  MonthlySummaryReportDTO,
+  /// Deprecated
+  // SaleTransactionDTO,
   CreateRawMaterialInput,
   UpdateRawMaterialInput,
   CreateOutputProductInput,
   UpdateOutputProductInput,
+  CreateDepartmentInput,
+  UpdateDepartmentInput,
   CreateRawMaterialTransactionInput,
+  CreateMaterialDispatchInput,
   CreateProductionEntryInput,
-  CreateSaleTransactionInput,
+  CreateDailyCarryoverInput,
+  /// Deprecated
+  // CreateSaleTransactionInput,
   VoidTransactionInput,
   TransactionFilterParams,
+  CarryoverFilterParams,
   PaginatedResult,
   DashboardSummaryDTO,
-  DailyCarryOverDTO,
+  DashboardSummaryQuery,
+  DashboardTimeframeMode,
   DailyRawMaterialUsageItem,
   LowStockAlert,
-  SalesAnalyticsReport,
+  WastedProductItemDTO,
+  /// Deprecated
+  // SalesAnalyticsReport,
   ProductionAnalyticsReport,
   SimpleReportEventDTO,
   SimpleReportsResult,
+  SimpleReportType,
 } from "@/types";
 
 // ============================================================================
@@ -85,7 +108,6 @@ export async function createRawMaterial(
     isActive: input.isActive ?? true,
   });
 
-  // If initial price provided, register default in RawMaterialPrice
   let currentPrice: number | undefined;
   if (input.initialPrice !== undefined && input.initialPrice >= 0) {
     await RawMaterialPrice.create({
@@ -97,7 +119,6 @@ export async function createRawMaterial(
     currentPrice = input.initialPrice;
   }
 
-  // If initial stock provided, seed RawMaterialStock
   let currentStock = 0;
   if (input.initialStock !== undefined && input.initialStock > 0) {
     await RawMaterialStock.create({
@@ -301,7 +322,6 @@ export async function createOutputProduct(
     );
   }
 
-  // Validate each ingredient in the recipe
   const rawMaterialIds = input.recipe.map((r) => r.rawMaterial);
   const materials = await RawMaterial.find({ _id: { $in: rawMaterialIds } });
   if (materials.length !== rawMaterialIds.length) {
@@ -329,8 +349,6 @@ export async function createOutputProduct(
     isActive: input.isActive ?? true,
   });
 
-  // If initial price supplied, create ProductPrice document
-  let currentPrice: number | undefined;
   if (input.initialPrice !== undefined && input.initialPrice >= 0) {
     await ProductPrice.create({
       product: product._id,
@@ -338,15 +356,14 @@ export async function createOutputProduct(
         input.initialPrice.toString(),
       ),
     });
-    currentPrice = input.initialPrice;
   }
 
-  // Initialize ProductStock to 0
-  await ProductStock.findOneAndUpdate(
-    { product: product._id },
-    { $setOnInsert: { quantity: 0 } },
-    { upsert: true },
-  );
+  /// Deprecated: ProductStock removed
+  // await ProductStock.findOneAndUpdate(
+  //   { product: product._id },
+  //   { $setOnInsert: { quantity: 0 } },
+  //   { upsert: true },
+  // );
 
   return await getOutputProductById(product._id.toString());
 }
@@ -450,16 +467,16 @@ export async function getOutputProductById(
     throw new NotFoundError(`Product with ID "${id}" was not found.`);
   }
 
-  const [priceDoc, stockDoc] = await Promise.all([
-    ProductPrice.findOne({ product: id }).lean(),
-    ProductStock.findOne({ product: id }).lean(),
-  ]);
+  const priceDoc = await ProductPrice.findOne({ product: id }).lean();
+  /// Deprecated
+  // const stockDoc = await ProductStock.findOne({ product: id }).lean();
 
   const plain = toPlainObject<OutputProductDTO>(product);
   plain.currentPrice = priceDoc
     ? decimalToNumber(priceDoc.unitPrice)
     : undefined;
-  plain.currentStock = stockDoc ? stockDoc.quantity : 0;
+  /// Deprecated
+  // plain.currentStock = stockDoc ? stockDoc.quantity : 0;
   return plain;
 }
 
@@ -495,25 +512,216 @@ export async function listOutputProducts(params?: {
 
   const productIds = products.map((p) => p._id);
 
-  const [prices, stocks] = await Promise.all([
-    ProductPrice.find({ product: { $in: productIds } }).lean(),
-    ProductStock.find({ product: { $in: productIds } }).lean(),
-  ]);
+  const prices = await ProductPrice.find({ product: { $in: productIds } }).lean();
+  /// Deprecated
+  // const stocks = await ProductStock.find({ product: { $in: productIds } }).lean();
 
   const priceMap = new Map(
     prices.map((p) => [p.product.toString(), decimalToNumber(p.unitPrice)]),
-  );
-  const stockMap = new Map(
-    stocks.map((s) => [s.product.toString(), s.quantity]),
   );
 
   const items: OutputProductDTO[] = products.map((p) => {
     const plain = toPlainObject<OutputProductDTO>(p);
     plain.currentPrice = priceMap.get(p._id.toString());
-    plain.currentStock = stockMap.get(p._id.toString()) ?? 0;
     return plain;
   });
 
+  const totalPages = Math.ceil(total / limit) || 1;
+
+  return {
+    items,
+    total,
+    page,
+    limit,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPrevPage: page > 1,
+  };
+}
+
+// ============================================================================
+// 2B. DEPARTMENTS CATALOGUE
+// ============================================================================
+
+export async function createDepartment(
+  input: CreateDepartmentInput,
+): Promise<DepartmentDTO> {
+  await dbConnect();
+
+  if (!input.name || !input.name.trim()) {
+    throw new ValidationError("Department name is required.");
+  }
+
+  const existing = await Department.findOne({
+    name: { $regex: new RegExp(`^${input.name.trim()}$`, "i") },
+  });
+  if (existing) {
+    throw new ValidationError(
+      `Department with name "${input.name.trim()}" already exists.`,
+    );
+  }
+
+  const productIds = (input.products || []).filter((id) =>
+    mongoose.Types.ObjectId.isValid(id),
+  );
+  if (productIds.length > 0) {
+    const count = await OutputProduct.countDocuments({
+      _id: { $in: productIds },
+    });
+    if (count !== new Set(productIds).size) {
+      throw new ValidationError(
+        "One or more products assigned to department do not exist.",
+      );
+    }
+  }
+
+  const dept = await Department.create({
+    name: input.name.trim(),
+    products: Array.from(new Set(productIds)).map(
+      (id) => new mongoose.Types.ObjectId(id),
+    ),
+    isActive: input.isActive ?? true,
+  });
+
+  return await getDepartmentById(dept._id.toString());
+}
+
+export async function updateDepartment(
+  id: string,
+  input: UpdateDepartmentInput,
+): Promise<DepartmentDTO> {
+  await dbConnect();
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ValidationError("Invalid department ID.");
+  }
+
+  const updateFields: Record<string, unknown> = {};
+  if (input.name !== undefined) {
+    if (!input.name.trim()) {
+      throw new ValidationError("Department name cannot be empty.");
+    }
+    const duplicate = await Department.findOne({
+      name: { $regex: new RegExp(`^${input.name.trim()}$`, "i") },
+      _id: { $ne: id },
+    });
+    if (duplicate) {
+      throw new ValidationError(
+        `Another department with name "${input.name.trim()}" already exists.`,
+      );
+    }
+    updateFields.name = input.name.trim();
+  }
+
+  if (input.products !== undefined) {
+    const uniqueIds = Array.from(
+      new Set(
+        input.products.filter((pid) => mongoose.Types.ObjectId.isValid(pid)),
+      ),
+    );
+    if (uniqueIds.length > 0) {
+      const count = await OutputProduct.countDocuments({
+        _id: { $in: uniqueIds },
+      });
+      if (count !== uniqueIds.length) {
+        throw new ValidationError(
+          "One or more products assigned to department do not exist.",
+        );
+      }
+    }
+    updateFields.products = uniqueIds.map(
+      (pid) => new mongoose.Types.ObjectId(pid),
+    );
+  }
+
+  if (input.isActive !== undefined) {
+    updateFields.isActive = input.isActive;
+  }
+
+  const updated = await Department.findByIdAndUpdate(id, updateFields, {
+    new: true,
+  });
+  if (!updated) {
+    throw new NotFoundError(`Department with ID "${id}" was not found.`);
+  }
+
+  return await getDepartmentById(id);
+}
+
+export async function toggleDepartmentStatus(
+  id: string,
+  isActive?: boolean,
+): Promise<DepartmentDTO> {
+  await dbConnect();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ValidationError("Invalid department ID.");
+  }
+
+  const dept = await Department.findById(id);
+  if (!dept) {
+    throw new NotFoundError(`Department with ID "${id}" was not found.`);
+  }
+
+  dept.isActive = isActive !== undefined ? isActive : !dept.isActive;
+  await dept.save();
+
+  return await getDepartmentById(id);
+}
+
+export async function getDepartmentById(id: string): Promise<DepartmentDTO> {
+  await dbConnect();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ValidationError("Invalid department ID.");
+  }
+
+  const dept = await Department.findById(id)
+    .populate({
+      path: "products",
+      populate: { path: "recipe.rawMaterial" },
+    })
+    .lean();
+
+  if (!dept) {
+    throw new NotFoundError(`Department with ID "${id}" was not found.`);
+  }
+
+  return toPlainObject<DepartmentDTO>(dept);
+}
+
+export async function listDepartments(params?: {
+  search?: string;
+  isActive?: boolean;
+  page?: number;
+  limit?: number;
+}): Promise<PaginatedResult<DepartmentDTO>> {
+  await dbConnect();
+
+  const filter: Record<string, unknown> = {};
+  if (params?.isActive !== undefined) {
+    filter.isActive = params.isActive;
+  }
+  if (params?.search && params.search.trim()) {
+    filter.name = { $regex: params.search.trim(), $options: "i" };
+  }
+
+  const page = Math.max(1, params?.page || 1);
+  const limit = Math.max(1, Math.min(100, params?.limit || 50));
+  const skip = (page - 1) * limit;
+
+  const [total, depts] = await Promise.all([
+    Department.countDocuments(filter),
+    Department.find(filter)
+      .populate({
+        path: "products",
+        populate: { path: "recipe.rawMaterial" },
+      })
+      .sort({ name: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+  ]);
+
+  const items = depts.map((d) => toPlainObject<DepartmentDTO>(d));
   const totalPages = Math.ceil(total / limit) || 1;
 
   return {
@@ -610,7 +818,7 @@ export async function getRawMaterialPrice(
 }
 
 // ============================================================================
-// 4. INVENTORY / STOCKS
+// 4. INVENTORY / STOCKS (Central Warehouse + Department Production Floor)
 // ============================================================================
 
 export async function getRawMaterialStock(
@@ -651,51 +859,32 @@ export async function getRawMaterialStock(
   return plain;
 }
 
-export async function getProductStock(
-  productId: string,
-): Promise<ProductStockDTO> {
+/// Deprecated
+// export async function getProductStock(
+//   productId: string,
+// ): Promise<ProductStockDTO> {
+//   ...
+// }
+
+export async function listFloorStocks(
+  departmentId?: string,
+): Promise<ProductionFloorStockDTO[]> {
   await dbConnect();
-  if (!mongoose.Types.ObjectId.isValid(productId)) {
-    throw new ValidationError("Invalid product ID.");
-  }
 
-  let stockDoc = await ProductStock.findOne({ product: productId })
-    .populate("product")
-    .lean();
-
-  if (!stockDoc) {
-    const product = await OutputProduct.findById(productId);
-    if (!product) {
-      throw new NotFoundError(`Product with ID "${productId}" not found.`);
+  const filter: Record<string, unknown> = {};
+  if (departmentId) {
+    if (!mongoose.Types.ObjectId.isValid(departmentId)) {
+      throw new ValidationError("Invalid department ID.");
     }
-    const created = await ProductStock.create({
-      product: productId,
-      quantity: 0,
-    });
-    stockDoc = await ProductStock.findById(created._id)
-      .populate("product")
-      .lean();
+    filter.department = new mongoose.Types.ObjectId(departmentId);
   }
 
-  const priceDoc = await ProductPrice.findOne({ product: productId }).lean();
-  const price = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
-
-  const plain = toPlainObject<ProductStockDTO>(stockDoc);
-  plain.valuation = plain.quantity * price;
-  return plain;
-}
-
-export async function listAllStocks(): Promise<{
-  rawMaterials: RawMaterialStockDTO[];
-  products: ProductStockDTO[];
-}> {
-  await dbConnect();
-
-  const [rawStocks, prodStocks, rawPrices, prodPrices] = await Promise.all([
-    RawMaterialStock.find().populate("rawMaterial").lean(),
-    ProductStock.find().populate("product").lean(),
+  const [floorDocs, rawPrices] = await Promise.all([
+    ProductionFloorStock.find(filter)
+      .populate("department")
+      .populate("rawMaterial")
+      .lean(),
     RawMaterialPrice.find().lean(),
-    ProductPrice.find().lean(),
   ]);
 
   const rawPriceMap = new Map(
@@ -704,8 +893,43 @@ export async function listAllStocks(): Promise<{
       decimalToNumber(p.unitPrice),
     ]),
   );
-  const prodPriceMap = new Map(
-    prodPrices.map((p) => [p.product.toString(), decimalToNumber(p.unitPrice)]),
+
+  return floorDocs.map((doc) => {
+    const plain = toPlainObject<ProductionFloorStockDTO>(doc);
+    const matId =
+      typeof doc.rawMaterial === "object" &&
+      doc.rawMaterial !== null &&
+      "_id" in doc.rawMaterial
+        ? (doc.rawMaterial as { _id: { toString: () => string } })._id.toString()
+        : doc.rawMaterial?.toString() || "";
+    const price = rawPriceMap.get(matId) || 0;
+    plain.valuation = plain.quantity * price;
+    return plain;
+  });
+}
+
+export async function listAllStocks(): Promise<{
+  rawMaterials: RawMaterialStockDTO[];
+  floorStocks: ProductionFloorStockDTO[];
+  /// Deprecated
+  // products: ProductStockDTO[];
+}> {
+  await dbConnect();
+
+  const [rawStocks, floorStocks, rawPrices] = await Promise.all([
+    RawMaterialStock.find().populate("rawMaterial").lean(),
+    ProductionFloorStock.find()
+      .populate("department")
+      .populate("rawMaterial")
+      .lean(),
+    RawMaterialPrice.find().lean(),
+  ]);
+
+  const rawPriceMap = new Map(
+    rawPrices.map((p) => [
+      p.rawMaterial.toString(),
+      decimalToNumber(p.unitPrice),
+    ]),
   );
 
   const rawMaterials: RawMaterialStockDTO[] = rawStocks.map((s) => {
@@ -721,29 +945,24 @@ export async function listAllStocks(): Promise<{
     return plain;
   });
 
-  const products: ProductStockDTO[] = prodStocks.map((s) => {
-    const plain = toPlainObject<ProductStockDTO>(s);
-    const prodId =
-      typeof s.product === "object" && s.product !== null && "_id" in s.product
-        ? (s.product as { _id: { toString: () => string } })._id.toString()
-        : s.product?.toString() || "";
-    const price = prodPriceMap.get(prodId) || 0;
+  const mappedFloorStocks: ProductionFloorStockDTO[] = floorStocks.map((s) => {
+    const plain = toPlainObject<ProductionFloorStockDTO>(s);
+    const matId =
+      typeof s.rawMaterial === "object" &&
+      s.rawMaterial !== null &&
+      "_id" in s.rawMaterial
+        ? (s.rawMaterial as { _id: { toString: () => string } })._id.toString()
+        : s.rawMaterial?.toString() || "";
+    const price = rawPriceMap.get(matId) || 0;
     plain.valuation = plain.quantity * price;
     return plain;
   });
 
-  return { rawMaterials, products };
+  return { rawMaterials, floorStocks: mappedFloorStocks };
 }
 
 // ============================================================================
-// 5. RAW MATERIAL TRANSACTION (PURCHASES / IMPORTS)
-//
-// SYSTEM INVARIANTS:
-// 1. Stock mutations MUST run inside a `mongoose.startSession()` transaction.
-// 2. Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }`.
-// 3. `rawMaterialPrice` supplies default `unitPrice` on purchases.
-// 4. Voiding a `COMPLETED` transaction MUST reverse its exact stock delta.
-// Inventory rule: rawMaterialTransaction => + rawMaterialStock
+// 5. RAW MATERIAL TRANSACTION (PURCHASES / IMPORTS -> CENTRAL WAREHOUSE)
 // ============================================================================
 
 export async function createRawMaterialTransaction(
@@ -790,7 +1009,6 @@ export async function createRawMaterialTransaction(
         );
       }
 
-      // Invariant 3: rawMaterialPrice supplies default unitPrice on purchases if omitted
       let priceNum = item.unitPrice;
       if (priceNum === undefined || priceNum === null) {
         const defaultPriceDoc = await RawMaterialPrice.findOne({
@@ -817,8 +1035,6 @@ export async function createRawMaterialTransaction(
 
       totalCost += Number(item.quantityBought) * priceNum;
 
-      // Invariant 1: Stock mutations run inside session
-      // Inventory: rawMaterialTransaction => + rawMaterialStock
       await RawMaterialStock.findOneAndUpdate(
         { rawMaterial: item.material },
         { $inc: { quantity: Number(item.quantityBought) } },
@@ -851,6 +1067,7 @@ export async function createRawMaterialTransaction(
 
 export async function voidRawMaterialTransaction(
   input: VoidTransactionInput,
+  options?: { requireSignedBy?: string },
 ): Promise<RawMaterialTransactionDTO> {
   if (!mongoose.Types.ObjectId.isValid(input.id)) {
     throw new ValidationError("Invalid transaction ID.");
@@ -864,6 +1081,15 @@ export async function voidRawMaterialTransaction(
       );
     }
 
+    if (
+      options?.requireSignedBy &&
+      tx.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only void purchase transactions that you created.",
+      );
+    }
+
     if (tx.status === "VOIDED") {
       throw new ValidationError("This transaction has already been voided.");
     }
@@ -873,8 +1099,6 @@ export async function voidRawMaterialTransaction(
       );
     }
 
-    // Invariant 4: Reverse its exact stock delta in a session.
-    // Invariant 2: Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }` to prevent negative stock.
     for (const item of tx.materials) {
       const qtyToRevert = item.quantityBought;
       const matId = item.material;
@@ -895,7 +1119,7 @@ export async function voidRawMaterialTransaction(
         const matUnit = matDoc ? matDoc.unit : "";
 
         throw new InsufficientStockError(
-          `Cannot void transaction: cannot deduct ${qtyToRevert} ${matUnit} of "${matName}". Current stock is only ${currentQty} ${matUnit} (stock has already been consumed in production).`,
+          `Cannot void purchase: cannot deduct ${qtyToRevert} ${matUnit} of "${matName}" from Central Warehouse. Current stock is only ${currentQty} ${matUnit}.`,
         );
       }
     }
@@ -903,8 +1127,8 @@ export async function voidRawMaterialTransaction(
     tx.status = "VOIDED";
     if (input.reason && input.reason.trim()) {
       tx.note = tx.note
-        ? `${tx.note} [VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`
-        : `[VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`;
+        ? `${tx.note} [VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`
+        : `[VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`;
     }
     await tx.save({ session });
 
@@ -1004,19 +1228,420 @@ export async function listRawMaterialTransactions(
 }
 
 // ============================================================================
-// 6. PRODUCTION ENTRY
+// 5B. MATERIAL DISPATCH (STOREKEEPER / STAFF: CENTRAL WAREHOUSE -> DEPARTMENTS)
 //
-// SYSTEM INVARIANTS:
-// 1. Stock mutations MUST run inside a `mongoose.startSession()` transaction.
-// 2. Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }`.
-// 3. `rawMaterialPrice` supplies default `unitCost` on production.
-// 4. Voiding a `COMPLETED` transaction MUST reverse its exact stock delta in a session.
-// Inventory rule: productionEntry => + productStock && - rawMaterialStock
+// Inventory rule: materialDispatch => - rawMaterialStock && + productionFloorStock
 // ============================================================================
+
+export async function createMaterialDispatch(
+  input: CreateMaterialDispatchInput,
+): Promise<MaterialDispatchDTO> {
+  if (
+    !input.allocations ||
+    !Array.isArray(input.allocations) ||
+    input.allocations.length === 0
+  ) {
+    throw new ValidationError(
+      "At least one department allocation is required.",
+    );
+  }
+  if (!input.signedBy || !input.signedBy.trim()) {
+    throw new ValidationError(
+      "Material dispatch must be signed by an authorized storekeeper or staff member (signedBy).",
+    );
+  }
+
+  return await withTransaction(async (session) => {
+    const totalNeededByMaterial = new Map<
+      string,
+      { qty: number; name: string; unit: string }
+    >();
+
+    const allocationsSnapshot: Array<{
+      department: mongoose.Types.ObjectId;
+      materials: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityIssued: number;
+        unitCost: mongoose.Types.Decimal128;
+      }>;
+    }> = [];
+
+    let totalDispatchedCost = 0;
+
+    for (const alloc of input.allocations) {
+      if (!mongoose.Types.ObjectId.isValid(alloc.department)) {
+        throw new ValidationError(
+          `Invalid department ID: "${alloc.department}".`,
+        );
+      }
+      if (!alloc.materials || alloc.materials.length === 0) {
+        throw new ValidationError(
+          "Each department allocation must include at least one raw material.",
+        );
+      }
+
+      const deptDoc = await Department.findById(alloc.department).session(
+        session,
+      );
+      if (!deptDoc) {
+        throw new NotFoundError(
+          `Department with ID "${alloc.department}" not found.`,
+        );
+      }
+      if (!deptDoc.isActive) {
+        throw new ValidationError(
+          `Department "${deptDoc.name}" is inactive and cannot receive dispatches.`,
+        );
+      }
+
+      const matSnapshots: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityIssued: number;
+        unitCost: mongoose.Types.Decimal128;
+      }> = [];
+
+      for (const item of alloc.materials) {
+        if (!mongoose.Types.ObjectId.isValid(item.rawMaterial)) {
+          throw new ValidationError(
+            `Invalid raw material ID: "${item.rawMaterial}".`,
+          );
+        }
+        if (!item.quantityIssued || item.quantityIssued < 0.0001) {
+          throw new ValidationError(
+            "Quantity issued must be greater than 0.",
+          );
+        }
+
+        const matDoc = await RawMaterial.findById(item.rawMaterial).session(
+          session,
+        );
+        if (!matDoc) {
+          throw new NotFoundError(
+            `Raw material with ID "${item.rawMaterial}" not found.`,
+          );
+        }
+
+        let costNum = item.unitCost;
+        if (costNum === undefined || costNum === null) {
+          const priceDoc = await RawMaterialPrice.findOne({
+            rawMaterial: item.rawMaterial,
+          }).session(session);
+          costNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
+        }
+        if (costNum < 0) {
+          throw new ValidationError("Unit cost cannot be negative.");
+        }
+
+        const qty = Number(item.quantityIssued);
+        matSnapshots.push({
+          rawMaterial: new mongoose.Types.ObjectId(item.rawMaterial),
+          quantityIssued: qty,
+          unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
+        });
+
+        totalDispatchedCost += qty * costNum;
+
+        const agg = totalNeededByMaterial.get(matDoc._id.toString()) || {
+          qty: 0,
+          name: matDoc.name,
+          unit: matDoc.unit,
+        };
+        agg.qty += qty;
+        totalNeededByMaterial.set(matDoc._id.toString(), agg);
+      }
+
+      allocationsSnapshot.push({
+        department: new mongoose.Types.ObjectId(alloc.department),
+        materials: matSnapshots,
+      });
+    }
+
+    // 1. Decrement Central Warehouse stock (Invariant 2: { quantity: { $gte: requiredQty } })
+    for (const [matId, agg] of totalNeededByMaterial.entries()) {
+      const updated = await RawMaterialStock.findOneAndUpdate(
+        {
+          rawMaterial: new mongoose.Types.ObjectId(matId),
+          quantity: { $gte: agg.qty },
+        },
+        { $inc: { quantity: -agg.qty } },
+        { session, new: true },
+      );
+
+      if (!updated) {
+        const currentStockDoc = await RawMaterialStock.findOne({
+          rawMaterial: new mongoose.Types.ObjectId(matId),
+        }).session(session);
+        const available = currentStockDoc ? currentStockDoc.quantity : 0;
+        throw new InsufficientStockError(
+          `Insufficient Central Warehouse stock for "${agg.name}". Required: ${agg.qty} ${agg.unit}, Available: ${available} ${agg.unit}.`,
+        );
+      }
+    }
+
+    // 2. Increment Department ProductionFloorStock
+    for (const alloc of allocationsSnapshot) {
+      for (const m of alloc.materials) {
+        await ProductionFloorStock.findOneAndUpdate(
+          { department: alloc.department, rawMaterial: m.rawMaterial },
+          { $inc: { quantity: m.quantityIssued } },
+          { upsert: true, session, new: true, setDefaultsOnInsert: true },
+        );
+      }
+    }
+
+    const [created] = await MaterialDispatch.create(
+      [
+        {
+          allocations: allocationsSnapshot,
+          signedBy: input.signedBy?.trim(),
+          note: input.note?.trim(),
+          status: "COMPLETED",
+        },
+      ],
+      { session },
+    );
+
+    const populated = await MaterialDispatch.findById(created._id)
+      .populate("allocations.department")
+      .populate("allocations.materials.rawMaterial")
+      .session(session)
+      .lean();
+
+    const plain = toPlainObject<MaterialDispatchDTO>(populated);
+    plain.totalDispatchedCost = totalDispatchedCost;
+    return plain;
+  });
+}
+
+export async function voidMaterialDispatch(
+  input: VoidTransactionInput,
+  options?: { requireSignedBy?: string },
+): Promise<MaterialDispatchDTO> {
+  if (!mongoose.Types.ObjectId.isValid(input.id)) {
+    throw new ValidationError("Invalid material dispatch ID.");
+  }
+
+  return await withTransaction(async (session) => {
+    const dispatch = await MaterialDispatch.findById(input.id).session(session);
+    if (!dispatch) {
+      throw new NotFoundError(`Material dispatch "${input.id}" not found.`);
+    }
+
+    if (
+      options?.requireSignedBy &&
+      dispatch.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only void material transfers that you created.",
+      );
+    }
+
+    if (dispatch.status === "VOIDED") {
+      throw new ValidationError("This material dispatch has already been voided.");
+    }
+    if (dispatch.status !== "COMPLETED") {
+      throw new ValidationError(
+        `Cannot void material dispatch with status "${dispatch.status}".`,
+      );
+    }
+
+    // Invariant 4 & 2: Deduct from each department's ProductionFloorStock (checking $gte) and return to Central RawMaterialStock
+    for (const alloc of dispatch.allocations) {
+      for (const m of alloc.materials) {
+        const floorUpdated = await ProductionFloorStock.findOneAndUpdate(
+          {
+            department: alloc.department,
+            rawMaterial: m.rawMaterial,
+            quantity: { $gte: m.quantityIssued },
+          },
+          { $inc: { quantity: -m.quantityIssued } },
+          { session, new: true },
+        );
+
+        if (!floorUpdated) {
+          const currentFloor = await ProductionFloorStock.findOne({
+            department: alloc.department,
+            rawMaterial: m.rawMaterial,
+          }).session(session);
+          const deptDoc = await Department.findById(alloc.department).session(
+            session,
+          );
+          const matDoc = await RawMaterial.findById(m.rawMaterial).session(
+            session,
+          );
+          throw new InsufficientStockError(
+            `Cannot void transfer: "${deptDoc?.name || "Department"}" only has ${currentFloor?.quantity ?? 0} ${matDoc?.unit || ""} of "${matDoc?.name || "material"}" remaining (required ${m.quantityIssued}; some has already been consumed in production).`,
+          );
+        }
+
+        await RawMaterialStock.findOneAndUpdate(
+          { rawMaterial: m.rawMaterial },
+          { $inc: { quantity: m.quantityIssued } },
+          { upsert: true, session, new: true, setDefaultsOnInsert: true },
+        );
+      }
+    }
+
+    dispatch.status = "VOIDED";
+    if (input.reason && input.reason.trim()) {
+      dispatch.note = dispatch.note
+        ? `${dispatch.note} [VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`
+        : `[VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`;
+    }
+    await dispatch.save({ session });
+
+    const populated = await MaterialDispatch.findById(dispatch._id)
+      .populate("allocations.department")
+      .populate("allocations.materials.rawMaterial")
+      .session(session)
+      .lean();
+
+    const plain = toPlainObject<MaterialDispatchDTO>(populated);
+    plain.totalDispatchedCost = plain.allocations.reduce(
+      (sum, a) =>
+        sum +
+        a.materials.reduce(
+          (mSum, m) => mSum + m.quantityIssued * m.unitCost,
+          0,
+        ),
+      0,
+    );
+    return plain;
+  });
+}
+
+export async function getMaterialDispatchById(
+  id: string,
+): Promise<MaterialDispatchDTO> {
+  await dbConnect();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ValidationError("Invalid material dispatch ID.");
+  }
+
+  const dispatch = await MaterialDispatch.findById(id)
+    .populate("allocations.department")
+    .populate("allocations.materials.rawMaterial")
+    .lean();
+
+  if (!dispatch) {
+    throw new NotFoundError(`Material dispatch "${id}" not found.`);
+  }
+
+  const plain = toPlainObject<MaterialDispatchDTO>(dispatch);
+  plain.totalDispatchedCost = plain.allocations.reduce(
+    (sum, a) =>
+      sum +
+      a.materials.reduce((mSum, m) => mSum + m.quantityIssued * m.unitCost, 0),
+    0,
+  );
+  return plain;
+}
+
+export async function listMaterialDispatches(
+  params?: TransactionFilterParams,
+): Promise<PaginatedResult<MaterialDispatchDTO>> {
+  await dbConnect();
+
+  const filter: Record<string, unknown> = {};
+  if (params?.status) filter.status = params.status;
+  if (params?.signedBy) filter.signedBy = params.signedBy;
+  if (params?.departmentId && mongoose.Types.ObjectId.isValid(params.departmentId)) {
+    filter["allocations.department"] = new mongoose.Types.ObjectId(
+      params.departmentId,
+    );
+  }
+  if (params?.startDate || params?.endDate) {
+    const dateFilter: Record<string, Date> = {};
+    if (params.startDate) dateFilter.$gte = new Date(params.startDate);
+    if (params.endDate) {
+      const end = new Date(params.endDate);
+      end.setHours(23, 59, 59, 999);
+      dateFilter.$lte = end;
+    }
+    filter.createdAt = dateFilter;
+  }
+
+  const page = Math.max(1, params?.page || 1);
+  const limit = Math.max(1, Math.min(100, params?.limit || 20));
+  const skip = (page - 1) * limit;
+
+  const [total, docs] = await Promise.all([
+    MaterialDispatch.countDocuments(filter),
+    MaterialDispatch.find(filter)
+      .populate("allocations.department")
+      .populate("allocations.materials.rawMaterial")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+  ]);
+
+  const items = docs.map((d) => {
+    const plain = toPlainObject<MaterialDispatchDTO>(d);
+    plain.totalDispatchedCost = plain.allocations.reduce(
+      (sum, a) =>
+        sum +
+        a.materials.reduce(
+          (mSum, m) => mSum + m.quantityIssued * m.unitCost,
+          0,
+        ),
+      0,
+    );
+    return plain;
+  });
+
+  const totalPages = Math.ceil(total / limit) || 1;
+
+  return {
+    items,
+    total,
+    page,
+    limit,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPrevPage: page > 1,
+  };
+}
+
+// ============================================================================
+// 6. PRODUCTION ENTRY (TERMINAL OUTPUT EVENT; DEDUCTS FROM PRODUCTION FLOOR STOCK)
+//
+// Inventory rule: productionEntry => - productionFloorStock (no ProductStock)
+// ============================================================================
+
+function computeProductionEntryTotals(plain: ProductionEntryDTO) {
+  let totalProductionCost = 0;
+  let totalProductionValue = 0;
+  let totalUnitsProduced = 0;
+  let totalUnitsFailed = 0;
+
+  for (const p of plain.products) {
+    const qtyProduced = p.quantityProduced || 0;
+    const qtyFailed = p.quantityFailed || 0;
+    totalUnitsProduced += qtyProduced;
+    totalUnitsFailed += qtyFailed;
+    totalProductionValue += qtyProduced * (p.unitPrice || 0);
+    const usageCost = p.materialUsage.reduce(
+      (uAcc, u) => uAcc + u.quantityUsed * u.unitCost,
+      0,
+    );
+    p.batchCost = usageCost;
+    p.outputValue = qtyProduced * (p.unitPrice || 0);
+    totalProductionCost += usageCost;
+  }
+
+  plain.totalProductionCost = totalProductionCost;
+  plain.totalProductionValue = totalProductionValue;
+  plain.totalUnitsProduced = totalUnitsProduced;
+  plain.totalUnitsFailed = totalUnitsFailed;
+}
 
 export async function createProductionEntry(
   input: CreateProductionEntryInput,
 ): Promise<ProductionEntryDTO> {
+  if (!input.department || !mongoose.Types.ObjectId.isValid(input.department)) {
+    throw new ValidationError("A valid department is required for production.");
+  }
   if (
     !input.products ||
     !Array.isArray(input.products) ||
@@ -1033,9 +1658,21 @@ export async function createProductionEntry(
   }
 
   return await withTransaction(async (session) => {
+    const deptDoc = await Department.findById(input.department).session(session);
+    if (!deptDoc) {
+      throw new NotFoundError(`Department "${input.department}" not found.`);
+    }
+    if (!deptDoc.isActive) {
+      throw new ValidationError(
+        `Department "${deptDoc.name}" is inactive and cannot record production.`,
+      );
+    }
+
     const productsSnapshot: Array<{
       product: mongoose.Types.ObjectId;
       quantityProduced: number;
+      quantityFailed: number;
+      unitPrice: mongoose.Types.Decimal128;
       materialUsage: Array<{
         rawMaterial: mongoose.Types.ObjectId;
         quantityUsed: number;
@@ -1043,22 +1680,21 @@ export async function createProductionEntry(
       }>;
     }> = [];
 
-    // Map to aggregate total raw material consumption across all products in this entry
-    // rawMaterialId -> { requiredQty: number, name: string, unit: string }
     const totalMaterialsNeeded = new Map<
       string,
       { requiredQty: number; name: string; unit: string }
     >();
 
-    let totalProductionCost = 0;
-    let totalUnitsProduced = 0;
-
     for (const prodItem of input.products) {
       if (!mongoose.Types.ObjectId.isValid(prodItem.product)) {
         throw new ValidationError(`Invalid product ID: "${prodItem.product}".`);
       }
-      if (!prodItem.quantityProduced || prodItem.quantityProduced < 1) {
-        throw new ValidationError("Quantity produced must be an integer >= 1.");
+      const qtyProduced = Number(prodItem.quantityProduced ?? 0);
+      const qtyFailed = Number(prodItem.quantityFailed ?? 0);
+      if (qtyProduced < 0 || qtyFailed < 0 || qtyProduced + qtyFailed < 1) {
+        throw new ValidationError(
+          "Combined produced and failed quantities must be at least 1 unit.",
+        );
       }
 
       const productDoc = await OutputProduct.findById(prodItem.product)
@@ -1076,10 +1712,18 @@ export async function createProductionEntry(
         );
       }
 
-      totalUnitsProduced += prodItem.quantityProduced;
+      // Invariant 3: productPrice supplies default unitPrice on production
+      let unitPriceNum = prodItem.unitPrice;
+      if (unitPriceNum === undefined || unitPriceNum === null) {
+        const prodPriceDoc = await ProductPrice.findOne({
+          product: prodItem.product,
+        }).session(session);
+        unitPriceNum = prodPriceDoc ? decimalToNumber(prodPriceDoc.unitPrice) : 0;
+      }
+      if (unitPriceNum < 0) {
+        throw new ValidationError("Product unitPrice cannot be negative.");
+      }
 
-      // Determine material usage:
-      // If custom materialUsage provided by caller, use that; otherwise snapshot from product recipe * quantityProduced
       const usageList: Array<{
         rawMaterial: mongoose.Types.ObjectId;
         quantityUsed: number;
@@ -1106,18 +1750,12 @@ export async function createProductionEntry(
             );
           }
 
-          // Invariant 3: rawMaterialPrice supplies unitCost on production if omitted
           let costNum = customUsage.unitCost;
           if (costNum === undefined || costNum === null) {
             const priceDoc = await RawMaterialPrice.findOne({
               rawMaterial: customUsage.rawMaterial,
             }).session(session);
-            if (!priceDoc) {
-              throw new ValidationError(
-                `No default price configured in RawMaterialPrice for "${matDoc.name}".`,
-              );
-            }
-            costNum = decimalToNumber(priceDoc.unitPrice);
+            costNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
           }
 
           usageList.push({
@@ -1125,8 +1763,6 @@ export async function createProductionEntry(
             quantityUsed: customUsage.quantityUsed,
             unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
           });
-
-          totalProductionCost += customUsage.quantityUsed * costNum;
 
           const currentAgg = totalMaterialsNeeded.get(
             matDoc._id.toString(),
@@ -1139,13 +1775,13 @@ export async function createProductionEntry(
           totalMaterialsNeeded.set(matDoc._id.toString(), currentAgg);
         }
       } else {
-        // Snapshot from product recipe * quantityProduced
         if (!productDoc.recipe || productDoc.recipe.length === 0) {
           throw new ValidationError(
             `Product "${productDoc.name}" has an empty recipe and cannot be produced without custom material usage.`,
           );
         }
 
+        const totalUnitsAttempted = qtyProduced + qtyFailed;
         for (const recipeItem of productDoc.recipe) {
           const rawMat = recipeItem.rawMaterial as unknown as {
             _id: mongoose.Types.ObjectId;
@@ -1153,10 +1789,8 @@ export async function createProductionEntry(
             unit: string;
           };
           const matId = rawMat._id;
-          const requiredQtyForBatch =
-            recipeItem.quantity * prodItem.quantityProduced;
+          const requiredQtyForBatch = recipeItem.quantity * totalUnitsAttempted;
 
-          // Invariant 3: snapshot unitCost from RawMaterialPrice
           const priceDoc = await RawMaterialPrice.findOne({
             rawMaterial: matId,
           }).session(session);
@@ -1175,8 +1809,6 @@ export async function createProductionEntry(
             unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
           });
 
-          totalProductionCost += requiredQtyForBatch * costNum;
-
           const currentAgg = totalMaterialsNeeded.get(matId.toString()) || {
             requiredQty: 0,
             name: rawMat.name,
@@ -1189,17 +1821,18 @@ export async function createProductionEntry(
 
       productsSnapshot.push({
         product: new mongoose.Types.ObjectId(prodItem.product),
-        quantityProduced: prodItem.quantityProduced,
+        quantityProduced: qtyProduced,
+        quantityFailed: qtyFailed,
+        unitPrice: mongoose.Types.Decimal128.fromString(unitPriceNum.toString()),
         materialUsage: usageList,
       });
     }
 
-    // Invariant 1: Inside session
-    // Invariant 2: Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }` to prevent negative stock.
-    // Inventory rule: - rawMaterialStock
+    // Invariant 2: Decrement Department ProductionFloorStock with { quantity: { $gte: requiredQty } }
     for (const [materialId, agg] of totalMaterialsNeeded.entries()) {
-      const stockUpdate = await RawMaterialStock.findOneAndUpdate(
+      const floorUpdate = await ProductionFloorStock.findOneAndUpdate(
         {
+          department: new mongoose.Types.ObjectId(input.department),
           rawMaterial: new mongoose.Types.ObjectId(materialId),
           quantity: { $gte: agg.requiredQty },
         },
@@ -1207,30 +1840,23 @@ export async function createProductionEntry(
         { session, new: true },
       );
 
-      if (!stockUpdate) {
-        const currentStockDoc = await RawMaterialStock.findOne({
+      if (!floorUpdate) {
+        const currentFloorDoc = await ProductionFloorStock.findOne({
+          department: new mongoose.Types.ObjectId(input.department),
           rawMaterial: new mongoose.Types.ObjectId(materialId),
         }).session(session);
-        const availableQty = currentStockDoc ? currentStockDoc.quantity : 0;
+        const availableQty = currentFloorDoc ? currentFloorDoc.quantity : 0;
 
         throw new InsufficientStockError(
-          `Insufficient stock for raw material "${agg.name}". Required: ${agg.requiredQty} ${agg.unit}, Available in stock: ${availableQty} ${agg.unit}. Production cannot proceed.`,
+          `Insufficient department floor stock in "${deptDoc.name}" for "${agg.name}". Required: ${agg.requiredQty} ${agg.unit}, Available on floor: ${availableQty} ${agg.unit}. Ask the storekeeper to transfer materials to "${deptDoc.name}".`,
         );
       }
-    }
-
-    // Inventory rule: + productStock
-    for (const prodItem of input.products) {
-      await ProductStock.findOneAndUpdate(
-        { product: new mongoose.Types.ObjectId(prodItem.product) },
-        { $inc: { quantity: prodItem.quantityProduced } },
-        { upsert: true, session, new: true, setDefaultsOnInsert: true },
-      );
     }
 
     const [createdEntry] = await ProductionEntry.create(
       [
         {
+          department: new mongoose.Types.ObjectId(input.department),
           products: productsSnapshot,
           signedBy: input.signedBy?.trim() || "",
           note: input.note?.trim(),
@@ -1241,20 +1867,21 @@ export async function createProductionEntry(
     );
 
     const populated = await ProductionEntry.findById(createdEntry._id)
+      .populate("department")
       .populate("products.product")
       .populate("products.materialUsage.rawMaterial")
       .session(session)
       .lean();
 
     const plain = toPlainObject<ProductionEntryDTO>(populated);
-    plain.totalProductionCost = totalProductionCost;
-    plain.totalUnitsProduced = totalUnitsProduced;
+    computeProductionEntryTotals(plain);
     return plain;
   });
 }
 
 export async function voidProductionEntry(
   input: VoidTransactionInput,
+  options?: { requireSignedBy?: string },
 ): Promise<ProductionEntryDTO> {
   if (!mongoose.Types.ObjectId.isValid(input.id)) {
     throw new ValidationError("Invalid production entry ID.");
@@ -1264,6 +1891,15 @@ export async function voidProductionEntry(
     const entry = await ProductionEntry.findById(input.id).session(session);
     if (!entry) {
       throw new NotFoundError(`Production entry "${input.id}" not found.`);
+    }
+
+    if (
+      options?.requireSignedBy &&
+      entry.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only void production entries that you created.",
+      );
     }
 
     if (entry.status === "VOIDED") {
@@ -1277,38 +1913,12 @@ export async function voidProductionEntry(
       );
     }
 
-    // Invariant 4: Reverse exact stock delta in a session.
-    // 1. Decrement product stock that was produced.
-    // Invariant 2: Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }`.
-    for (const p of entry.products) {
-      const prodId = p.product;
-      const qtyProduced = p.quantityProduced;
-
-      const stockUpdate = await ProductStock.findOneAndUpdate(
-        { product: prodId, quantity: { $gte: qtyProduced } },
-        { $inc: { quantity: -qtyProduced } },
-        { session, new: true },
-      );
-
-      if (!stockUpdate) {
-        const currentStockDoc = await ProductStock.findOne({
-          product: prodId,
-        }).session(session);
-        const currentQty = currentStockDoc ? currentStockDoc.quantity : 0;
-        const prodDoc = await OutputProduct.findById(prodId).session(session);
-        const prodName = prodDoc ? prodDoc.name : prodId.toString();
-
-        throw new InsufficientStockError(
-          `Cannot void production entry: cannot deduct ${qtyProduced} units of "${prodName}". Current stock is only ${currentQty} (items produced in this batch have already been sold).`,
-        );
-      }
-    }
-
-    // 2. Restore raw materials that were consumed in this production batch.
+    // Invariant 4: Restore raw materials back to the department's ProductionFloorStock.
+    // (No ProductStock mutation since ProductStock is deprecated.)
     for (const p of entry.products) {
       for (const usage of p.materialUsage) {
-        await RawMaterialStock.findOneAndUpdate(
-          { rawMaterial: usage.rawMaterial },
+        await ProductionFloorStock.findOneAndUpdate(
+          { department: entry.department, rawMaterial: usage.rawMaterial },
           { $inc: { quantity: usage.quantityUsed } },
           { upsert: true, session, new: true, setDefaultsOnInsert: true },
         );
@@ -1318,29 +1928,20 @@ export async function voidProductionEntry(
     entry.status = "VOIDED";
     if (input.reason && input.reason.trim()) {
       entry.note = entry.note
-        ? `${entry.note} [VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`
-        : `[VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`;
+        ? `${entry.note} [VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`
+        : `[VOIDED by ${input.signedBy || "user"}: ${input.reason.trim()}]`;
     }
     await entry.save({ session });
 
     const populated = await ProductionEntry.findById(entry._id)
+      .populate("department")
       .populate("products.product")
       .populate("products.materialUsage.rawMaterial")
       .session(session)
       .lean();
 
     const plain = toPlainObject<ProductionEntryDTO>(populated);
-    plain.totalProductionCost = plain.products.reduce((acc, p) => {
-      const usageCost = p.materialUsage.reduce(
-        (uAcc, u) => uAcc + u.quantityUsed * u.unitCost,
-        0,
-      );
-      return acc + usageCost;
-    }, 0);
-    plain.totalUnitsProduced = plain.products.reduce(
-      (acc, p) => acc + p.quantityProduced,
-      0,
-    );
+    computeProductionEntryTotals(plain);
     return plain;
   });
 }
@@ -1354,6 +1955,7 @@ export async function getProductionEntryById(
   }
 
   const entry = await ProductionEntry.findById(id)
+    .populate("department")
     .populate("products.product")
     .populate("products.materialUsage.rawMaterial")
     .lean();
@@ -1363,17 +1965,7 @@ export async function getProductionEntryById(
   }
 
   const plain = toPlainObject<ProductionEntryDTO>(entry);
-  plain.totalProductionCost = plain.products.reduce((acc, p) => {
-    const usageCost = p.materialUsage.reduce(
-      (uAcc, u) => uAcc + u.quantityUsed * u.unitCost,
-      0,
-    );
-    return acc + usageCost;
-  }, 0);
-  plain.totalUnitsProduced = plain.products.reduce(
-    (acc, p) => acc + p.quantityProduced,
-    0,
-  );
+  computeProductionEntryTotals(plain);
   return plain;
 }
 
@@ -1385,6 +1977,9 @@ export async function listProductionEntries(
   const filter: Record<string, unknown> = {};
   if (params?.status) filter.status = params.status;
   if (params?.signedBy) filter.signedBy = params.signedBy;
+  if (params?.departmentId && mongoose.Types.ObjectId.isValid(params.departmentId)) {
+    filter.department = new mongoose.Types.ObjectId(params.departmentId);
+  }
   if (params?.itemId) {
     filter["products.product"] = new mongoose.Types.ObjectId(params.itemId);
   }
@@ -1406,6 +2001,7 @@ export async function listProductionEntries(
   const [total, entries] = await Promise.all([
     ProductionEntry.countDocuments(filter),
     ProductionEntry.find(filter)
+      .populate("department")
       .populate("products.product")
       .populate("products.materialUsage.rawMaterial")
       .sort({ createdAt: -1 })
@@ -1416,17 +2012,7 @@ export async function listProductionEntries(
 
   const items = entries.map((e) => {
     const plain = toPlainObject<ProductionEntryDTO>(e);
-    plain.totalProductionCost = plain.products.reduce((acc, p) => {
-      const usageCost = p.materialUsage.reduce(
-        (uAcc, u) => uAcc + u.quantityUsed * u.unitCost,
-        0,
-      );
-      return acc + usageCost;
-    }, 0);
-    plain.totalUnitsProduced = plain.products.reduce(
-      (acc, p) => acc + p.quantityProduced,
-      0,
-    );
+    computeProductionEntryTotals(plain);
     return plain;
   });
 
@@ -1444,259 +2030,238 @@ export async function listProductionEntries(
 }
 
 // ============================================================================
-// 7. SALE TRANSACTION
-//
-// SYSTEM INVARIANTS:
-// 1. Stock mutations MUST run inside a `mongoose.startSession()` transaction.
-// 2. Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }`.
-// 3. `productPrice` supplies default `unitPrice` on sales.
-// 4. Voiding a `COMPLETED` transaction MUST reverse its exact stock delta in a session.
-// Inventory rule: saleTransaction => - productStock
+// 7. DEPRECATED SALE TRANSACTION
 // ============================================================================
 
-export async function createSaleTransaction(
-  input: CreateSaleTransactionInput,
-): Promise<SaleTransactionDTO> {
+/// Deprecated
+// export async function createSaleTransaction(...) { ... }
+// export async function voidSaleTransaction(...) { ... }
+// export async function getSaleTransactionById(...) { ... }
+// export async function listSaleTransactions(...) { ... }
+
+// ============================================================================
+// 8. DAILY CARRYOVER (PERSISTED 24H DEFERRAL / CONSUMPTION / SPOILAGE LIFECYCLE)
+// ============================================================================
+
+export async function autoExpireOverdueCarryovers(
+  session?: mongoose.ClientSession,
+): Promise<number> {
+  const now = new Date();
+  const query = DailyCarryover.updateMany(
+    {
+      status: "ACTIVE",
+      expiresAt: { $lte: now },
+    },
+    {
+      $set: { status: "EXPIRED_DISCARDED" },
+    },
+  );
+  if (session) {
+    query.session(session);
+  }
+  const result = await query;
+  return result.modifiedCount ?? 0;
+}
+
+function formatCarryoverDTO(doc: unknown): DailyCarryoverDTO {
+  const plain = toPlainObject<DailyCarryoverDTO>(doc);
+  let totalQuantity = 0;
+  let totalValue = 0;
+  for (const item of plain.items) {
+    const sub = item.quantityCarried * item.unitPrice;
+    item.subtotal = sub;
+    totalQuantity += item.quantityCarried;
+    totalValue += sub;
+  }
+  plain.totalQuantity = totalQuantity;
+  plain.totalValue = totalValue;
+  return plain;
+}
+
+export async function createDailyCarryover(
+  input: CreateDailyCarryoverInput,
+): Promise<DailyCarryoverDTO> {
+  if (!input.department || !mongoose.Types.ObjectId.isValid(input.department)) {
+    throw new ValidationError("A valid department is required for carryover.");
+  }
   if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
-    throw new ValidationError("At least one sale item is required.");
+    throw new ValidationError("At least one carryover item is required.");
   }
   if (!input.signedBy || !input.signedBy.trim()) {
     throw new ValidationError(
-      "Sale transaction must be signed by an authorized seller (signedBy).",
+      "Carryover entry must be signed by an authorized user (signedBy).",
     );
   }
 
   return await withTransaction(async (session) => {
+    const deptDoc = await Department.findById(input.department).session(session);
+    if (!deptDoc) {
+      throw new NotFoundError(`Department "${input.department}" not found.`);
+    }
+
     const itemsSnapshot: Array<{
       product: mongoose.Types.ObjectId;
-      quantity: number;
+      quantityCarried: number;
       unitPrice: mongoose.Types.Decimal128;
-      unitCost: mongoose.Types.Decimal128;
     }> = [];
-
-    let totalRevenue = 0;
-    let totalCost = 0;
-    let totalItemsCount = 0;
 
     for (const item of input.items) {
       if (!mongoose.Types.ObjectId.isValid(item.product)) {
         throw new ValidationError(`Invalid product ID: "${item.product}".`);
       }
-      if (!item.quantity || item.quantity < 0.0001) {
-        throw new ValidationError("Sale quantity must be greater than 0.");
-      }
-
-      const productDoc = await OutputProduct.findById(item.product).session(
-        session,
-      );
-      if (!productDoc) {
-        throw new NotFoundError(`Product with ID "${item.product}" not found.`);
-      }
-      if (!productDoc.isActive) {
+      if (!item.quantityCarried || item.quantityCarried < 1) {
         throw new ValidationError(
-          `Product "${productDoc.name}" is marked inactive and cannot be sold.`,
+          "Carryover quantity must be at least 1 unit.",
         );
       }
 
-      // Invariant 3: productPrice supplies default unitPrice on sales if omitted
-      let priceNum = item.unitPrice;
-      if (priceNum === undefined || priceNum === null) {
-        const defaultPriceDoc = await ProductPrice.findOne({
-          product: item.product,
-        }).session(session);
-
-        if (!defaultPriceDoc) {
-          throw new ValidationError(
-            `No unitPrice specified and no default price found in ProductPrice catalog for "${productDoc.name}".`,
-          );
-        }
-        priceNum = decimalToNumber(defaultPriceDoc.unitPrice);
+      const prodDoc = await OutputProduct.findById(item.product).session(
+        session,
+      );
+      if (!prodDoc) {
+        throw new NotFoundError(`Product "${item.product}" not found.`);
       }
 
+      let priceNum = item.unitPrice;
+      if (priceNum === undefined || priceNum === null) {
+        const priceDoc = await ProductPrice.findOne({
+          product: item.product,
+        }).session(session);
+        priceNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
+      }
       if (priceNum < 0) {
         throw new ValidationError("Unit price cannot be negative.");
       }
 
-      // Determine unitCost (COGS): snapshot from product's recipe raw material costs if not provided
-      let costNum = item.unitCost;
-      if (costNum === undefined || costNum === null) {
-        let recipeCost = 0;
-        if (productDoc.recipe && productDoc.recipe.length > 0) {
-          for (const ing of productDoc.recipe) {
-            const rawPrice = await RawMaterialPrice.findOne({
-              rawMaterial: ing.rawMaterial,
-            }).session(session);
-            if (rawPrice) {
-              recipeCost += ing.quantity * decimalToNumber(rawPrice.unitPrice);
-            }
-          }
-        }
-        costNum = recipeCost;
-      }
-
       itemsSnapshot.push({
         product: new mongoose.Types.ObjectId(item.product),
-        quantity: Number(item.quantity),
+        quantityCarried: Math.round(item.quantityCarried),
         unitPrice: mongoose.Types.Decimal128.fromString(priceNum.toString()),
-        unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
       });
-
-      totalRevenue += Number(item.quantity) * priceNum;
-      totalCost += Number(item.quantity) * costNum;
-      totalItemsCount += Number(item.quantity);
-
-      // Invariant 1: Inside session
-      // Invariant 2: Stock decrements MUST filter `{ quantity: { $gte: requiredQty } }` to prevent negative stock.
-      // Inventory rule: saleTransaction => - productStock
-      const stockUpdate = await ProductStock.findOneAndUpdate(
-        {
-          product: new mongoose.Types.ObjectId(item.product),
-          quantity: { $gte: Number(item.quantity) },
-        },
-        { $inc: { quantity: -Number(item.quantity) } },
-        { session, new: true },
-      );
-
-      if (!stockUpdate) {
-        const currentStockDoc = await ProductStock.findOne({
-          product: new mongoose.Types.ObjectId(item.product),
-        }).session(session);
-        const currentQty = currentStockDoc ? currentStockDoc.quantity : 0;
-
-        throw new InsufficientStockError(
-          `Insufficient stock for product "${productDoc.name}". Requested: ${item.quantity}, Available: ${currentQty}. Sale aborted.`,
-        );
-      }
     }
 
-    const [txDoc] = await SaleTransaction.create(
+    const expiresAt = input.expiresAt
+      ? new Date(input.expiresAt)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const [created] = await DailyCarryover.create(
       [
         {
+          department: new mongoose.Types.ObjectId(input.department),
           items: itemsSnapshot,
-          signedBy: input.signedBy?.trim() || "",
-          note: input.note?.trim(),
-          status: "COMPLETED",
+          expiresAt,
+          signedBy: input.signedBy?.trim(),
+          status: "ACTIVE",
         },
       ],
       { session },
     );
 
-    const populated = await SaleTransaction.findById(txDoc._id)
+    const populated = await DailyCarryover.findById(created._id)
+      .populate("department")
       .populate("items.product")
       .session(session)
       .lean();
 
-    const plain = toPlainObject<SaleTransactionDTO>(populated);
-    plain.totalRevenue = totalRevenue;
-    plain.totalCost = totalCost;
-    plain.netProfit = totalRevenue - totalCost;
-    plain.totalItemsCount = totalItemsCount;
-    return plain;
+    return formatCarryoverDTO(populated);
   });
 }
 
-export async function voidSaleTransaction(
-  input: VoidTransactionInput,
-): Promise<SaleTransactionDTO> {
-  if (!mongoose.Types.ObjectId.isValid(input.id)) {
-    throw new ValidationError("Invalid sale transaction ID.");
+export async function updateDailyCarryoverStatus(
+  id: string,
+  targetStatus: "CONSUMED" | "EXPIRED_DISCARDED" | "VOIDED",
+  options?: { requireSignedBy?: string },
+): Promise<DailyCarryoverDTO> {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ValidationError("Invalid carryover ID.");
   }
 
   return await withTransaction(async (session) => {
-    const sale = await SaleTransaction.findById(input.id).session(session);
-    if (!sale) {
-      throw new NotFoundError(`Sale transaction "${input.id}" not found.`);
+    await autoExpireOverdueCarryovers(session);
+
+    const carryover = await DailyCarryover.findById(id).session(session);
+    if (!carryover) {
+      throw new NotFoundError(`Daily carryover "${id}" not found.`);
     }
 
-    if (sale.status === "VOIDED") {
+    if (
+      options?.requireSignedBy &&
+      carryover.signedBy !== options.requireSignedBy
+    ) {
       throw new ValidationError(
-        "This sale transaction has already been voided.",
-      );
-    }
-    if (sale.status !== "COMPLETED") {
-      throw new ValidationError(
-        `Cannot void sale transaction with status "${sale.status}".`,
+        "You can only modify carryover entries that you created.",
       );
     }
 
-    // Invariant 4: Reverse exact stock delta in a session.
-    // Reversal of sale means products are returned to productStock (+ productStock)
-    for (const item of sale.items) {
-      await ProductStock.findOneAndUpdate(
-        { product: item.product },
-        { $inc: { quantity: item.quantity } },
-        { upsert: true, session, new: true, setDefaultsOnInsert: true },
-      );
+    if (carryover.status === "VOIDED") {
+      throw new ValidationError("This carryover entry is already voided.");
     }
 
-    sale.status = "VOIDED";
-    if (input.reason && input.reason.trim()) {
-      sale.note = sale.note
-        ? `${sale.note} [VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`
-        : `[VOIDED by ${input.signedBy || "admin"}: ${input.reason.trim()}]`;
+    if (targetStatus === "CONSUMED") {
+      if (carryover.status !== "ACTIVE") {
+        throw new ValidationError(
+          `Only ACTIVE carryovers can be marked CONSUMED (current: ${carryover.status}).`,
+        );
+      }
+      carryover.status = "CONSUMED";
+      carryover.consumedAt = new Date();
+    } else if (targetStatus === "EXPIRED_DISCARDED") {
+      if (carryover.status !== "ACTIVE") {
+        throw new ValidationError(
+          `Only ACTIVE carryovers can be discarded (current: ${carryover.status}).`,
+        );
+      }
+      carryover.status = "EXPIRED_DISCARDED";
+    } else if (targetStatus === "VOIDED") {
+      // Invariant 5: Reverses deferral/consumption/spoilage impact without mutating stock.
+      carryover.status = "VOIDED";
     }
-    await sale.save({ session });
 
-    const populated = await SaleTransaction.findById(sale._id)
+    await carryover.save({ session });
+
+    const populated = await DailyCarryover.findById(carryover._id)
+      .populate("department")
       .populate("items.product")
       .session(session)
       .lean();
 
-    const plain = toPlainObject<SaleTransactionDTO>(populated);
-    plain.totalRevenue = plain.items.reduce(
-      (sum, i) => sum + i.quantity * i.unitPrice,
-      0,
-    );
-    plain.totalCost = plain.items.reduce(
-      (sum, i) => sum + i.quantity * (i.unitCost || 0),
-      0,
-    );
-    plain.netProfit = plain.totalRevenue - plain.totalCost;
-    plain.totalItemsCount = plain.items.reduce((sum, i) => sum + i.quantity, 0);
-    return plain;
+    return formatCarryoverDTO(populated);
   });
 }
 
-export async function getSaleTransactionById(
+export async function getDailyCarryoverById(
   id: string,
-): Promise<SaleTransactionDTO> {
+): Promise<DailyCarryoverDTO> {
   await dbConnect();
   if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new ValidationError("Invalid sale transaction ID.");
+    throw new ValidationError("Invalid carryover ID.");
   }
 
-  const sale = await SaleTransaction.findById(id)
+  await autoExpireOverdueCarryovers();
+
+  const doc = await DailyCarryover.findById(id)
+    .populate("department")
     .populate("items.product")
     .lean();
 
-  if (!sale) {
-    throw new NotFoundError(`Sale transaction "${id}" not found.`);
+  if (!doc) {
+    throw new NotFoundError(`Daily carryover "${id}" not found.`);
   }
 
-  const plain = toPlainObject<SaleTransactionDTO>(sale);
-  plain.totalRevenue = plain.items.reduce(
-    (sum, i) => sum + i.quantity * i.unitPrice,
-    0,
-  );
-  plain.totalCost = plain.items.reduce(
-    (sum, i) => sum + i.quantity * (i.unitCost || 0),
-    0,
-  );
-  plain.netProfit = plain.totalRevenue - plain.totalCost;
-  plain.totalItemsCount = plain.items.reduce((sum, i) => sum + i.quantity, 0);
-  return plain;
+  return formatCarryoverDTO(doc);
 }
 
-export async function listSaleTransactions(
-  params?: TransactionFilterParams,
-): Promise<PaginatedResult<SaleTransactionDTO>> {
+export async function listDailyCarryovers(
+  params?: CarryoverFilterParams,
+): Promise<PaginatedResult<DailyCarryoverDTO>> {
   await dbConnect();
+  await autoExpireOverdueCarryovers();
 
   const filter: Record<string, unknown> = {};
   if (params?.status) filter.status = params.status;
   if (params?.signedBy) filter.signedBy = params.signedBy;
-  if (params?.itemId) {
-    filter["items.product"] = new mongoose.Types.ObjectId(params.itemId);
+  if (params?.departmentId && mongoose.Types.ObjectId.isValid(params.departmentId)) {
+    filter.department = new mongoose.Types.ObjectId(params.departmentId);
   }
   if (params?.startDate || params?.endDate) {
     const dateFilter: Record<string, Date> = {};
@@ -1710,12 +2275,13 @@ export async function listSaleTransactions(
   }
 
   const page = Math.max(1, params?.page || 1);
-  const limit = Math.max(1, Math.min(100, params?.limit || 20));
+  const limit = Math.max(1, Math.min(100, params?.limit || 50));
   const skip = (page - 1) * limit;
 
-  const [total, sales] = await Promise.all([
-    SaleTransaction.countDocuments(filter),
-    SaleTransaction.find(filter)
+  const [total, docs] = await Promise.all([
+    DailyCarryover.countDocuments(filter),
+    DailyCarryover.find(filter)
+      .populate("department")
       .populate("items.product")
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -1723,21 +2289,7 @@ export async function listSaleTransactions(
       .lean(),
   ]);
 
-  const items = sales.map((s) => {
-    const plain = toPlainObject<SaleTransactionDTO>(s);
-    plain.totalRevenue = plain.items.reduce(
-      (sum, i) => sum + i.quantity * i.unitPrice,
-      0,
-    );
-    plain.totalCost = plain.items.reduce(
-      (sum, i) => sum + i.quantity * (i.unitCost || 0),
-      0,
-    );
-    plain.netProfit = plain.totalRevenue - plain.totalCost;
-    plain.totalItemsCount = plain.items.reduce((sum, i) => sum + i.quantity, 0);
-    return plain;
-  });
-
+  const items = docs.map((d) => formatCarryoverDTO(d));
   const totalPages = Math.ceil(total / limit) || 1;
 
   return {
@@ -1751,275 +2303,225 @@ export async function listSaleTransactions(
   };
 }
 
+/// Deprecated
+// export async function calculateDailyCarryOver(...) { ... }
+
 // ============================================================================
-// 8. DYNAMIC SERVERLESS DAILY CARRYOVER CALCULATION
+// 9. DASHBOARD, ANALYTICS & MONTHLY REPORTS
 // ============================================================================
 
-/**
- * Calculates end-of-day product carryover dynamically on the fly.
- * Serverless-Native: requires NO midnight cron jobs or static carryover entries.
- *
- * How it works:
- * 1. Queries live ProductStock for all products.
- * 2. Calculates units produced today from completed ProductionEntry documents.
- * 3. Any unit in current stock exceeding today's production is proven to be from
- *    prior days (carried over from previous days).
- * 4. Units produced today that are not yet sold are today's unsold batch (which rolls over into tomorrow).
- * 5. Multiplies by recipe material cost to get precise carried-over asset valuation.
- */
-function parseLocalTargetDate(targetDate?: Date | string): Date {
-  if (!targetDate) return new Date();
-  if (typeof targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
-    const [year, month, day] = targetDate.split("-").map(Number);
-    return new Date(year, month - 1, day);
-  }
-  return new Date(targetDate);
-}
+function computePeriodFinancials(
+  productions: Array<{
+    createdAt: Date;
+    products: Array<{
+      quantityProduced: number;
+      unitPrice: unknown;
+      materialUsage: Array<{ quantityUsed: number; unitCost: unknown }>;
+    }>;
+  }>,
+  createdCarryovers: Array<{
+    status: string;
+    createdAt: Date;
+    items: Array<{ quantityCarried: number; unitPrice: unknown }>;
+  }>,
+  consumedCarryovers: Array<{
+    status: string;
+    consumedAt?: Date | null;
+    updatedAt: Date;
+    items: Array<{ quantityCarried: number; unitPrice: unknown }>;
+  }>,
+) {
+  let grossProductionValue = 0;
+  let totalCOGS = 0;
 
-function formatLocalDateKey(dateObj: Date): string {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-  const d = String(dateObj.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-export async function calculateDailyCarryOver(
-  targetDate?: Date | string
-): Promise<DailyCarryOverDTO> {
-  await dbConnect();
-  const dateObj = parseLocalTargetDate(targetDate);
-  const dateKey = formatLocalDateKey(dateObj);
-
-  const startOfDay = new Date(dateObj);
-  startOfDay.setHours(0, 0, 0, 0);
-
-  const endOfDay = new Date(dateObj);
-  endOfDay.setHours(23, 59, 59, 999);
-
-  const now = new Date();
-  const isHistorical = endOfDay.getTime() < now.getTime();
-
-  // 1. Fetch live product stock, target day production entries, raw material prices,
-  // and if historical, future adjustments after endOfDay to reconstruct historical stock.
-  const [stocks, todayProduction, rawPrices, futureProd, futureSales] = await Promise.all([
-    ProductStock.find().populate("product").lean(),
-    ProductionEntry.find({
-      status: "COMPLETED",
-      createdAt: { $gte: startOfDay, $lte: endOfDay },
-    }).lean(),
-    RawMaterialPrice.find().lean(),
-    isHistorical
-      ? ProductionEntry.find({
-          status: "COMPLETED",
-          createdAt: { $gt: endOfDay },
-        }).lean()
-      : Promise.resolve([]),
-    isHistorical
-      ? SaleTransaction.find({
-          status: "COMPLETED",
-          createdAt: { $gt: endOfDay },
-        }).lean()
-      : Promise.resolve([]),
-  ]);
-
-  const rawPriceMap = new Map(
-    rawPrices.map((p) => [p.rawMaterial.toString(), decimalToNumber(p.unitPrice)])
-  );
-
-  // Map of total units produced on target day per productId
-  const producedTargetDayMap = new Map<string, number>();
-  for (const entry of todayProduction) {
+  for (const entry of productions) {
     for (const p of entry.products) {
-      const pid = p.product.toString();
-      producedTargetDayMap.set(pid, (producedTargetDayMap.get(pid) || 0) + p.quantityProduced);
-    }
-  }
-
-  // If historical, calculate net changes since endOfDay per product
-  // Stock at endOfDay = CurrentStock - (FutureProduction) + (FutureSales)
-  const futureNetAdjustmentMap = new Map<string, number>();
-  if (isHistorical) {
-    for (const entry of futureProd) {
-      for (const p of entry.products) {
-        const pid = p.product.toString();
-        futureNetAdjustmentMap.set(
-          pid,
-          (futureNetAdjustmentMap.get(pid) || 0) - p.quantityProduced
-        );
-      }
-    }
-    for (const sale of futureSales) {
-      for (const item of sale.items) {
-        const pid = item.product.toString();
-        futureNetAdjustmentMap.set(
-          pid,
-          (futureNetAdjustmentMap.get(pid) || 0) + item.quantity
-        );
+      grossProductionValue += p.quantityProduced * decimalToNumber(p.unitPrice);
+      for (const u of p.materialUsage) {
+        totalCOGS += u.quantityUsed * decimalToNumber(u.unitCost);
       }
     }
   }
 
-  const items: Array<{
-    product: OutputProductDTO;
-    quantityRemaining: number;
-    carriedFromPastDays: number;
-    producedTodayRemaining: number;
-    unitCost: number;
-    valuation: number;
-  }> = [];
-
-  let totalQuantity = 0;
-  let totalValuation = 0;
-
-  for (const s of stocks) {
-    if (!s.product) continue;
-    const prodDoc = s.product as unknown as {
-      _id: { toString: () => string };
-      name: string;
-      recipe?: Array<{ rawMaterial: { toString: () => string }; quantity: number }>;
-    };
-    const pid = prodDoc._id.toString();
-
-    // Reconstruct stock at target date end
-    const adjustment = futureNetAdjustmentMap.get(pid) || 0;
-    const stockAtDate = Math.max(0, s.quantity + adjustment);
-
-    if (stockAtDate <= 0) {
-      continue;
+  let deferredOut = 0;
+  for (const co of createdCarryovers) {
+    if (co.status === "VOIDED") continue;
+    for (const item of co.items) {
+      deferredOut += item.quantityCarried * decimalToNumber(item.unitPrice);
     }
-
-    // Units produced on target date for this product
-    const producedOnDate = producedTargetDayMap.get(pid) || 0;
-
-    // Units from previous days = stockAtDate - producedOnDate (clamped at >= 0)
-    const carriedFromPastDays = Math.max(0, stockAtDate - producedOnDate);
-    // Unsold portion of target date's production
-    const producedTodayRemaining = Math.min(stockAtDate, producedOnDate);
-
-    // Calculate recipe unit cost
-    let unitCost = 0;
-    if (prodDoc.recipe && prodDoc.recipe.length > 0) {
-      for (const ing of prodDoc.recipe) {
-        const matId = ing.rawMaterial?.toString();
-        const price = rawPriceMap.get(matId) || 0;
-        unitCost += ing.quantity * price;
-      }
-    }
-
-    const valuation = stockAtDate * unitCost;
-
-    items.push({
-      product: toPlainObject<OutputProductDTO>(s.product),
-      quantityRemaining: stockAtDate,
-      carriedFromPastDays,
-      producedTodayRemaining,
-      unitCost,
-      valuation,
-    });
-
-    totalQuantity += stockAtDate;
-    totalValuation += valuation;
   }
 
-  logger.info("DB:CARRYOVER", `Calculated dynamic carryover for ${dateKey}`, {
-    dateKey,
-    productsCount: items.length,
-    totalQuantity,
-    totalValuation,
-    isHistorical,
-  });
+  let consumedIn = 0;
+  for (const co of consumedCarryovers) {
+    if (co.status !== "CONSUMED") continue;
+    for (const item of co.items) {
+      consumedIn += item.quantityCarried * decimalToNumber(item.unitPrice);
+    }
+  }
+
+  const realizedValue = grossProductionValue - deferredOut + consumedIn;
+  const profit = realizedValue - totalCOGS;
 
   return {
-    date: dateKey,
-    items,
-    totalQuantity,
-    totalValuation,
-    updatedAt: new Date().toISOString(),
+    grossProductionValue,
+    realizedValue,
+    totalCOGS,
+    profit,
   };
 }
 
-// ============================================================================
-// 9. DASHBOARD & ANALYTICS
-// ============================================================================
+function resolveDashboardRange(query?: DashboardSummaryQuery): {
+  viewMode: DashboardTimeframeMode;
+  rangeStart: Date;
+  rangeEnd: Date;
+  startStr: string;
+  endStr: string;
+  daysCount: number;
+} {
+  const now = new Date();
+  const mode: DashboardTimeframeMode = query?.viewMode || "daily";
 
-export async function getDashboardSummary(options?: {
-  carryOverDate?: string;
-}): Promise<DashboardSummaryDTO> {
+  const parseDateInput = (val?: string): Date | null => {
+    if (!val) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      const [y, m, d] = val.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+    const parsed = new Date(val);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  };
+
+  const toDateStr = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  let rangeStart = new Date(now);
+  let rangeEnd = new Date(now);
+
+  if (mode === "custom") {
+    const s = parseDateInput(query?.startDate) || new Date(now);
+    const e = parseDateInput(query?.endDate) || s;
+    rangeStart = s <= e ? new Date(s) : new Date(e);
+    rangeEnd = s <= e ? new Date(e) : new Date(s);
+  } else if (mode === "weekly") {
+    rangeStart.setDate(now.getDate() - 6);
+  } else if (mode === "monthly") {
+    rangeStart.setDate(now.getDate() - 29);
+  }
+
+  rangeStart.setHours(0, 0, 0, 0);
+  rangeEnd.setHours(23, 59, 59, 999);
+
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const daysCount = Math.max(
+    1,
+    Math.round(
+      (new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate()).getTime() -
+        new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate()).getTime()) /
+        msPerDay,
+    ) + 1,
+  );
+
+  return {
+    viewMode: mode,
+    rangeStart,
+    rangeEnd,
+    startStr: toDateStr(rangeStart),
+    endStr: toDateStr(rangeEnd),
+    daysCount,
+  };
+}
+
+export async function getDashboardSummary(
+  query?: DashboardSummaryQuery,
+): Promise<DashboardSummaryDTO> {
   await dbConnect();
+  await autoExpireOverdueCarryovers();
+
+  const { viewMode, rangeStart, rangeEnd, startStr, endStr, daysCount } =
+    resolveDashboardRange(query);
 
   const now = new Date();
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
 
   const startOfWeek = new Date(now);
-  startOfWeek.setDate(now.getDate() - 7);
+  startOfWeek.setDate(now.getDate() - 6);
   startOfWeek.setHours(0, 0, 0, 0);
 
   const startOfMonth = new Date(now);
-  startOfMonth.setDate(now.getDate() - 30);
+  startOfMonth.setDate(now.getDate() - 29);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  // Determine carryover date when omitted:
-  // Show today's carryover when day is ended (22:00 - 05:59), else yesterday's carryover.
-  let effectiveCarryOverDate: Date | string | undefined = options?.carryOverDate;
-  if (!effectiveCarryOverDate) {
-    const hour = now.getHours();
-    const isDayEndedWindow = hour >= 22 || hour < 6;
-    if (!isDayEndedWindow) {
-      const yesterday = new Date(now);
-      yesterday.setDate(now.getDate() - 1);
-      effectiveCarryOverDate = yesterday;
-    } else {
-      effectiveCarryOverDate = now;
-    }
-  }
+  const earliestFetch = new Date(
+    Math.min(startOfMonth.getTime(), rangeStart.getTime()),
+  );
 
   const [
     rawMaterialsCount,
     productsCount,
+    activeDepartments,
     rawStocks,
-    prodStocks,
+    floorStocks,
     rawPrices,
-    prodPrices,
-    todaySales,
-    todayProduction,
-    weekSales,
-    monthSales,
     monthPurchases,
-    monthProduction,
-    dailyCarryOver,
+    allProductions,
+    allCreatedCarryovers,
+    allConsumedCarryovers,
+    periodCarryoverDocs,
+    periodExpiredCarryovers,
   ] = await Promise.all([
     RawMaterial.countDocuments({ isActive: true }),
     OutputProduct.countDocuments({ isActive: true }),
+    Department.find({ isActive: true }).sort({ name: 1 }).lean(),
     RawMaterialStock.find().populate("rawMaterial").lean(),
-    ProductStock.find().populate("product").lean(),
+    ProductionFloorStock.find()
+      .populate("department")
+      .populate("rawMaterial")
+      .lean(),
     RawMaterialPrice.find().lean(),
-    ProductPrice.find().lean(),
-    SaleTransaction.find({
-      status: "COMPLETED",
-      createdAt: { $gte: startOfToday },
-    }).lean(),
-    ProductionEntry.find({
-      status: "COMPLETED",
-      createdAt: { $gte: startOfToday },
-    }).lean(),
-    SaleTransaction.find({
-      status: "COMPLETED",
-      createdAt: { $gte: startOfWeek },
-    }).lean(),
-    SaleTransaction.find({
-      status: "COMPLETED",
-      createdAt: { $gte: startOfMonth },
-    }).lean(),
     RawMaterialTransaction.find({
       status: "COMPLETED",
       createdAt: { $gte: startOfMonth },
     }).lean(),
     ProductionEntry.find({
       status: "COMPLETED",
-      createdAt: { $gte: startOfMonth },
+      createdAt: { $gte: earliestFetch, $lte: new Date(Math.max(now.getTime(), rangeEnd.getTime())) },
+    })
+      .populate("department")
+      .populate("products.product")
+      .populate("products.materialUsage.rawMaterial")
+      .lean(),
+    DailyCarryover.find({
+      status: { $ne: "VOIDED" },
+      createdAt: { $gte: earliestFetch, $lte: new Date(Math.max(now.getTime(), rangeEnd.getTime())) },
     }).lean(),
-    calculateDailyCarryOver(effectiveCarryOverDate),
+    DailyCarryover.find({
+      status: "CONSUMED",
+      $or: [
+        { consumedAt: { $gte: earliestFetch } },
+        { consumedAt: null, updatedAt: { $gte: earliestFetch } },
+      ],
+    }).lean(),
+    DailyCarryover.find({
+      status: { $ne: "VOIDED" },
+      createdAt: { $gte: rangeStart, $lte: rangeEnd },
+    })
+      .populate("department")
+      .populate("items.product")
+      .sort({ createdAt: -1 })
+      .lean(),
+    DailyCarryover.find({
+      status: "EXPIRED_DISCARDED",
+      createdAt: { $gte: rangeStart, $lte: rangeEnd },
+    })
+      .populate("department")
+      .populate("items.product")
+      .sort({ updatedAt: -1 })
+      .lean(),
   ]);
 
   const rawPriceMap = new Map(
@@ -2028,12 +2530,10 @@ export async function getDashboardSummary(options?: {
       decimalToNumber(p.unitPrice),
     ]),
   );
-  const prodPriceMap = new Map(
-    prodPrices.map((p) => [p.product.toString(), decimalToNumber(p.unitPrice)]),
-  );
 
   let totalRawMaterialStockValue = 0;
   const lowStockAlerts: LowStockAlert[] = [];
+  const rawStockQtyMap = new Map<string, number>();
 
   for (const s of rawStocks) {
     if (!s.rawMaterial) continue;
@@ -2043,13 +2543,14 @@ export async function getDashboardSummary(options?: {
       unit: "g" | "ml" | "piece";
     };
     const matId = mat._id.toString();
+    rawStockQtyMap.set(matId, s.quantity);
     const price = rawPriceMap.get(matId) || 0;
     totalRawMaterialStockValue += s.quantity * price;
 
     const threshold = mat.unit === "piece" ? 10 : 500;
     if (s.quantity <= threshold) {
       lowStockAlerts.push({
-        id: matId,
+        id: `wh-${matId}`,
         name: mat.name,
         type: "raw_material",
         unit: mat.unit,
@@ -2059,119 +2560,233 @@ export async function getDashboardSummary(options?: {
     }
   }
 
-  let totalProductStockValue = 0;
-  for (const s of prodStocks) {
-    if (!s.product) continue;
-    const prod = s.product as unknown as {
+  let totalFloorStockValue = 0;
+  const floorStockMap = new Map<string, number>();
+  for (const fs of floorStocks) {
+    if (!fs.rawMaterial) continue;
+    const mat = fs.rawMaterial as unknown as {
       _id: { toString: () => string };
       name: string;
+      unit: "g" | "ml" | "piece";
     };
-    const prodId = prod._id.toString();
-    const price = prodPriceMap.get(prodId) || 0;
-    totalProductStockValue += s.quantity * price;
+    const dept = fs.department as unknown as {
+      _id?: { toString: () => string };
+      name?: string;
+    } | null;
+    const matId = mat._id.toString();
+    const deptId = dept?._id?.toString() || "";
+    floorStockMap.set(`${deptId}:${matId}`, fs.quantity);
 
-    const threshold = 10;
-    if (s.quantity <= threshold) {
+    const price = rawPriceMap.get(matId) || 0;
+    totalFloorStockValue += fs.quantity * price;
+
+    const threshold = mat.unit === "piece" ? 5 : 250;
+    if (fs.quantity <= threshold) {
       lowStockAlerts.push({
-        id: prodId,
-        name: prod.name,
-        type: "product",
-        currentStock: s.quantity,
+        id: `fl-${deptId}-${matId}`,
+        name: mat.name,
+        type: "floor_material",
+        departmentId: deptId,
+        departmentName: dept?.name || "Department",
+        unit: mat.unit,
+        currentStock: fs.quantity,
         threshold,
       });
     }
   }
 
-  // Today calculations
-  let todaySalesRevenue = 0;
-  let todaySalesCost = 0;
-  let todayUnitsSold = 0;
-  for (const sale of todaySales) {
-    for (const item of sale.items) {
-      const rev = item.quantity * decimalToNumber(item.unitPrice);
-      const cost = item.quantity * decimalToNumber(item.unitCost);
-      todaySalesRevenue += rev;
-      todaySalesCost += cost;
-      todayUnitsSold += item.quantity;
+  const getConsumedDate = (c: { consumedAt?: Date | null; updatedAt: Date }) =>
+    new Date(c.consumedAt || c.updatedAt);
+
+  const inRange = (d: Date, start: Date, end: Date) =>
+    d >= start && d <= end;
+
+  const periodProductions = allProductions.filter((p) =>
+    inRange(new Date(p.createdAt), rangeStart, rangeEnd),
+  );
+  const periodCreatedCO = allCreatedCarryovers.filter((c) =>
+    inRange(new Date(c.createdAt), rangeStart, rangeEnd),
+  );
+  const periodConsumedCO = allConsumedCarryovers.filter((c) =>
+    inRange(getConsumedDate(c), rangeStart, rangeEnd),
+  );
+
+  const todayProductions = allProductions.filter(
+    (p) => new Date(p.createdAt) >= startOfToday,
+  );
+  const weekProductions = allProductions.filter(
+    (p) => new Date(p.createdAt) >= startOfWeek,
+  );
+  const monthProductions = allProductions.filter(
+    (p) => new Date(p.createdAt) >= startOfMonth,
+  );
+
+  const todayCreatedCO = allCreatedCarryovers.filter(
+    (c) => new Date(c.createdAt) >= startOfToday,
+  );
+  const weekCreatedCO = allCreatedCarryovers.filter(
+    (c) => new Date(c.createdAt) >= startOfWeek,
+  );
+  const monthCreatedCO = allCreatedCarryovers.filter(
+    (c) => new Date(c.createdAt) >= startOfMonth,
+  );
+
+  const todayConsumedCO = allConsumedCarryovers.filter(
+    (c) => getConsumedDate(c) >= startOfToday,
+  );
+  const weekConsumedCO = allConsumedCarryovers.filter(
+    (c) => getConsumedDate(c) >= startOfWeek,
+  );
+  const monthConsumedCO = allConsumedCarryovers.filter(
+    (c) => getConsumedDate(c) >= startOfMonth,
+  );
+
+  const periodStats = computePeriodFinancials(
+    periodProductions,
+    periodCreatedCO,
+    periodConsumedCO,
+  );
+  const todayStats = computePeriodFinancials(
+    todayProductions,
+    todayCreatedCO,
+    todayConsumedCO,
+  );
+  const weekStats = computePeriodFinancials(
+    weekProductions,
+    weekCreatedCO,
+    weekConsumedCO,
+  );
+  const monthStats = computePeriodFinancials(
+    monthProductions,
+    monthCreatedCO,
+    monthConsumedCO,
+  );
+
+  let todayUnitsProduced = 0;
+  let todayUnitsFailed = 0;
+  for (const entry of todayProductions) {
+    for (const p of entry.products) {
+      todayUnitsProduced += p.quantityProduced || 0;
+      todayUnitsFailed += p.quantityFailed || 0;
     }
   }
-  const todayProfit = todaySalesRevenue - todaySalesCost;
 
-  let todayProductionCount = todayProduction.length;
-  let todayUnitsProduced = 0;
-  let todayProductionCost = 0;
-  const todayRawUsedMap = new Map<string, number>();
-  const todayRawCostMap = new Map<string, number>();
-  for (const entry of todayProduction) {
+  let periodUnitsProduced = 0;
+  let periodUnitsFailed = 0;
+
+  // Aggregate raw material usage per (departmentId, rawMaterialId) within selected period
+  const deptUsageMap = new Map<
+    string,
+    {
+      rawMaterialId: string;
+      departmentId: string;
+      departmentName: string;
+      name: string;
+      unit: "g" | "ml" | "piece";
+      usedInPeriod: number;
+      usageCostInPeriod: number;
+    }
+  >();
+
+  for (const entry of periodProductions) {
+    const dept = entry.department as unknown as {
+      _id?: { toString: () => string };
+      name?: string;
+    } | null;
+    const deptId = dept?._id?.toString() || "";
+    const deptName = dept?.name || "Department";
+
     for (const p of entry.products) {
-      todayUnitsProduced += p.quantityProduced;
+      periodUnitsProduced += p.quantityProduced || 0;
+      periodUnitsFailed += p.quantityFailed || 0;
+
       for (const u of p.materialUsage) {
-        const matId = u.rawMaterial.toString();
+        const matObj = u.rawMaterial as unknown as {
+          _id?: { toString: () => string };
+          name?: string;
+          unit?: "g" | "ml" | "piece";
+        } | null;
+        const matId = matObj?._id?.toString() || u.rawMaterial.toString();
+        const matName = matObj?.name || "Material";
+        const matUnit = matObj?.unit || "g";
+        const key = `${deptId}:${matId}`;
         const cost = u.quantityUsed * decimalToNumber(u.unitCost);
-        todayProductionCost += cost;
-        todayRawUsedMap.set(matId, (todayRawUsedMap.get(matId) || 0) + u.quantityUsed);
-        todayRawCostMap.set(matId, (todayRawCostMap.get(matId) || 0) + cost);
+
+        const existing = deptUsageMap.get(key) || {
+          rawMaterialId: matId,
+          departmentId: deptId,
+          departmentName: deptName,
+          name: matName,
+          unit: matUnit,
+          usedInPeriod: 0,
+          usageCostInPeriod: 0,
+        };
+        existing.usedInPeriod += u.quantityUsed;
+        existing.usageCostInPeriod += cost;
+        deptUsageMap.set(key, existing);
       }
     }
   }
 
-  // Monthly raw material purchase & consumption totals (30-day cycle)
   const monthPurchasedMap = new Map<string, number>();
   for (const tx of monthPurchases) {
     for (const m of tx.materials) {
       const matId = m.material.toString();
-      monthPurchasedMap.set(matId, (monthPurchasedMap.get(matId) || 0) + m.quantityBought);
+      monthPurchasedMap.set(
+        matId,
+        (monthPurchasedMap.get(matId) || 0) + m.quantityBought,
+      );
     }
   }
 
   const monthRawUsedMap = new Map<string, number>();
-  for (const entry of monthProduction) {
+  for (const entry of monthProductions) {
     for (const p of entry.products) {
       for (const u of p.materialUsage) {
-        const matId = u.rawMaterial.toString();
-        monthRawUsedMap.set(matId, (monthRawUsedMap.get(matId) || 0) + u.quantityUsed);
+        const matObj = u.rawMaterial as unknown as {
+          _id?: { toString: () => string };
+        } | null;
+        const matId = matObj?._id?.toString() || u.rawMaterial.toString();
+        monthRawUsedMap.set(
+          matId,
+          (monthRawUsedMap.get(matId) || 0) + u.quantityUsed,
+        );
       }
     }
   }
 
   const dailyRawMaterialUsage: DailyRawMaterialUsageItem[] = [];
-  for (const s of rawStocks) {
-    if (!s.rawMaterial) continue;
-    const mat = s.rawMaterial as unknown as {
-      _id: { toString: () => string };
-      name: string;
-      unit: "g" | "ml" | "piece";
-      isActive?: boolean;
-    };
-    const matId = mat._id.toString();
-    const usedToday = todayRawUsedMap.get(matId) || 0;
-    if (mat.isActive === false && usedToday === 0) continue;
+  for (const item of deptUsageMap.values()) {
+    const whQty = rawStockQtyMap.get(item.rawMaterialId) ?? 0;
+    const floorQty =
+      floorStockMap.get(`${item.departmentId}:${item.rawMaterialId}`) ?? whQty;
+    const monthlyPurchased = monthPurchasedMap.get(item.rawMaterialId) || 0;
+    const usedLast30Days = monthRawUsedMap.get(item.rawMaterialId) || 0;
 
-    const usageCostToday = todayRawCostMap.get(matId) || 0;
-    const monthlyPurchased = monthPurchasedMap.get(matId) || 0;
-    const usedLast30Days = monthRawUsedMap.get(matId) || 0;
-
-    // Daily allowance is based on monthly purchase cycle (or 30-day available pool if unpurchased this month)
     const monthlyPool =
-      monthlyPurchased > 0 ? monthlyPurchased : s.quantity + usedLast30Days;
-    const recommendedDailyLimit = monthlyPool > 0 ? monthlyPool / 30 : 0;
+      monthlyPurchased > 0 ? monthlyPurchased : whQty + usedLast30Days;
+    const recommendedDailyLimit =
+      monthlyPool > 0 ? (monthlyPool / 30) * daysCount : 0;
     const usageRatio =
-      recommendedDailyLimit > 0 ? usedToday / recommendedDailyLimit : 0;
+      recommendedDailyLimit > 0 ? item.usedInPeriod / recommendedDailyLimit : 0;
     const isOverDailyBudget =
-      usedToday > 0 &&
+      item.usedInPeriod > 0 &&
       (recommendedDailyLimit > 0
-        ? usedToday > recommendedDailyLimit
-        : s.quantity <= 0);
+        ? item.usedInPeriod > recommendedDailyLimit
+        : floorQty <= 0);
+    const avgDailyUse = item.usedInPeriod / daysCount;
     const estimatedDaysLeftAtTodayPace =
-      usedToday > 0 ? s.quantity / usedToday : null;
+      avgDailyUse > 0 ? floorQty / avgDailyUse : null;
 
     dailyRawMaterialUsage.push({
-      rawMaterialId: matId,
-      name: mat.name,
-      unit: mat.unit,
-      usedToday,
-      usageCostToday,
-      currentStock: s.quantity,
+      rawMaterialId: item.rawMaterialId,
+      departmentId: item.departmentId,
+      departmentName: item.departmentName,
+      name: item.name,
+      unit: item.unit,
+      usedToday: item.usedInPeriod,
+      usageCostToday: item.usageCostInPeriod,
+      currentStock: floorQty,
       monthlyPurchased,
       recommendedDailyLimit,
       usageRatio,
@@ -2193,168 +2808,214 @@ export async function getDashboardSummary(options?: {
     return a.name.localeCompare(b.name);
   });
 
-  // Weekly calculations
-  let weeklySalesRevenue = 0;
-  let weeklySalesCost = 0;
-  for (const sale of weekSales) {
-    for (const item of sale.items) {
-      weeklySalesRevenue += item.quantity * decimalToNumber(item.unitPrice);
-      weeklySalesCost += item.quantity * decimalToNumber(item.unitCost);
+  // Chart buckets matching selected timeframe (hourly if 1 day, daily if >1 day)
+  const dailyChartMap = new Map<
+    string,
+    { revenue: number; cost: number; net: number }
+  >();
+  const isSingleDay = daysCount === 1;
+
+  const toLocalDateKey = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const toHourKey = (d: Date) =>
+    `${String(d.getHours()).padStart(2, "0")}:00`;
+
+  if (isSingleDay) {
+    for (let h = 0; h < 24; h++) {
+      dailyChartMap.set(`${String(h).padStart(2, "0")}:00`, {
+        revenue: 0,
+        cost: 0,
+        net: 0,
+      });
+    }
+  } else {
+    const cursor = new Date(
+      rangeStart.getFullYear(),
+      rangeStart.getMonth(),
+      rangeStart.getDate(),
+    );
+    const limitEnd = new Date(
+      rangeEnd.getFullYear(),
+      rangeEnd.getMonth(),
+      rangeEnd.getDate(),
+    );
+    while (cursor <= limitEnd) {
+      dailyChartMap.set(toLocalDateKey(cursor), {
+        revenue: 0,
+        cost: 0,
+        net: 0,
+      });
+      cursor.setDate(cursor.getDate() + 1);
     }
   }
-  const weeklyProfit = weeklySalesRevenue - weeklySalesCost;
 
-  // Monthly calculations
-  let monthlySalesRevenue = 0;
-  let monthlySalesCost = 0;
-  for (const sale of monthSales) {
-    for (const item of sale.items) {
-      monthlySalesRevenue += item.quantity * decimalToNumber(item.unitPrice);
-      monthlySalesCost += item.quantity * decimalToNumber(item.unitCost);
-    }
-  }
-  const monthlyProfit = monthlySalesRevenue - monthlySalesCost;
+  const getChartKey = (d: Date) =>
+    isSingleDay ? toHourKey(d) : toLocalDateKey(d);
 
-  // 7-day daily chart aggregation
-  const dailyChartMap = new Map<string, { revenue: number; cost: number; net: number }>();
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(now.getDate() - i);
-    const dateStr = d.toISOString().split("T")[0];
-    dailyChartMap.set(dateStr, { revenue: 0, cost: 0, net: 0 });
-  }
-
-  for (const sale of weekSales) {
-    const dateStr = new Date(sale.createdAt).toISOString().split("T")[0];
-    const existing = dailyChartMap.get(dateStr);
-    if (existing) {
-      let rev = 0;
+  for (const entry of periodProductions) {
+    const bucket = dailyChartMap.get(getChartKey(new Date(entry.createdAt)));
+    if (bucket) {
+      let val = 0;
       let cost = 0;
-      for (const item of sale.items) {
-        rev += item.quantity * decimalToNumber(item.unitPrice);
-        cost += item.quantity * decimalToNumber(item.unitCost);
+      for (const p of entry.products) {
+        val += p.quantityProduced * decimalToNumber(p.unitPrice);
+        for (const u of p.materialUsage) {
+          cost += u.quantityUsed * decimalToNumber(u.unitCost);
+        }
       }
-      existing.revenue += rev;
-      existing.cost += cost;
-      existing.net += rev - cost;
+      bucket.revenue += val;
+      bucket.cost += cost;
+      bucket.net += val - cost;
     }
   }
 
-  const dailyChart = Array.from(dailyChartMap.entries()).map(([date, vals]) => ({
-    date,
-    revenue: vals.revenue,
-    cost: vals.cost,
-    net: vals.net,
-  }));
+  for (const co of periodCreatedCO) {
+    if (co.status === "VOIDED") continue;
+    const bucket = dailyChartMap.get(getChartKey(new Date(co.createdAt)));
+    if (bucket) {
+      let deferred = 0;
+      for (const item of co.items) {
+        deferred += item.quantityCarried * decimalToNumber(item.unitPrice);
+      }
+      bucket.revenue -= deferred;
+      bucket.net -= deferred;
+    }
+  }
+
+  for (const co of periodConsumedCO) {
+    if (co.status !== "CONSUMED") continue;
+    const bucket = dailyChartMap.get(getChartKey(getConsumedDate(co)));
+    if (bucket) {
+      let realized = 0;
+      for (const item of co.items) {
+        realized += item.quantityCarried * decimalToNumber(item.unitPrice);
+      }
+      bucket.revenue += realized;
+      bucket.net += realized;
+    }
+  }
+
+  const dailyChart = Array.from(dailyChartMap.entries()).map(
+    ([date, vals]) => ({
+      date,
+      revenue: vals.revenue,
+      cost: vals.cost,
+      net: vals.net,
+    }),
+  );
+
+  // Wasted Products: Combine EXPIRED_DISCARDED carryovers & FAILED production items in timeframe
+  const wastedProducts: WastedProductItemDTO[] = [];
+
+  for (const co of periodExpiredCarryovers) {
+    const dept = co.department as unknown as {
+      _id?: { toString: () => string };
+      name?: string;
+    } | null;
+    for (let i = 0; i < co.items.length; i++) {
+      const item = co.items[i];
+      const prod = item.product as unknown as {
+        _id?: { toString: () => string };
+        name?: string;
+      } | null;
+      const unitPrice = decimalToNumber(item.unitPrice);
+      wastedProducts.push({
+        id: `exp-${co._id.toString()}-${i}`,
+        sourceType: "EXPIRED_CARRYOVER",
+        productId: prod?._id?.toString() || "",
+        productName: prod?.name || "Product",
+        departmentId: dept?._id?.toString() || "",
+        departmentName: dept?.name || "Department",
+        quantity: item.quantityCarried,
+        estimatedLoss: item.quantityCarried * unitPrice,
+        timestamp: new Date(co.updatedAt || co.expiresAt).toISOString(),
+        signedBy: co.signedBy,
+      });
+    }
+  }
+
+  for (const entry of periodProductions) {
+    const dept = entry.department as unknown as {
+      _id?: { toString: () => string };
+      name?: string;
+    } | null;
+    for (let i = 0; i < entry.products.length; i++) {
+      const p = entry.products[i];
+      if (!p.quantityFailed || p.quantityFailed <= 0) continue;
+      const prod = p.product as unknown as {
+        _id?: { toString: () => string };
+        name?: string;
+      } | null;
+      const unitPrice = decimalToNumber(p.unitPrice);
+      wastedProducts.push({
+        id: `fail-${entry._id.toString()}-${i}`,
+        sourceType: "FAILED_PRODUCTION",
+        productId: prod?._id?.toString() || "",
+        productName: prod?.name || "Product",
+        departmentId: dept?._id?.toString() || "",
+        departmentName: dept?.name || "Department",
+        quantity: p.quantityFailed,
+        estimatedLoss: p.quantityFailed * unitPrice,
+        timestamp: new Date(entry.createdAt).toISOString(),
+        signedBy: entry.signedBy,
+      });
+    }
+  }
+
+  wastedProducts.sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  );
 
   return {
+    timeframe: {
+      viewMode,
+      startDate: startStr,
+      endDate: endStr,
+    },
+    departments: activeDepartments.map((d) => ({
+      _id: d._id.toString(),
+      name: d.name,
+    })),
     totalRawMaterialsCount: rawMaterialsCount,
     totalProductsCount: productsCount,
+    totalDepartmentsCount: activeDepartments.length,
     totalRawMaterialStockValue,
-    totalProductStockValue,
-    todaySalesRevenue,
-    todayProfit,
-    todayProductionCost,
-    todaySalesCount: todaySales.length,
-    todayUnitsSold,
-    todayProductionCount,
+    totalFloorStockValue,
+    periodRealizedValue: periodStats.realizedValue,
+    periodProductionValue: periodStats.grossProductionValue,
+    periodProductionCost: periodStats.totalCOGS,
+    periodProfit: periodStats.profit,
+    periodProductionCount: periodProductions.length,
+    periodUnitsProduced,
+    periodUnitsFailed,
+    todayRealizedValue: todayStats.realizedValue,
+    todayProductionValue: todayStats.grossProductionValue,
+    todayProductionCost: todayStats.totalCOGS,
+    todayProfit: todayStats.profit,
+    todayProductionCount: todayProductions.length,
     todayUnitsProduced,
-    weeklySalesRevenue,
-    weeklyProfit,
-    monthlySalesRevenue,
-    monthlyProfit,
-    dailyCarryOver,
+    todayUnitsFailed,
+    weeklyRealizedValue: weekStats.realizedValue,
+    weeklyProductionCost: weekStats.totalCOGS,
+    weeklyProfit: weekStats.profit,
+    monthlyRealizedValue: monthStats.realizedValue,
+    monthlyProductionCost: monthStats.totalCOGS,
+    monthlyProfit: monthStats.profit,
+    activeCarryovers: periodCarryoverDocs.map((d) => formatCarryoverDTO(d)),
+    wastedProducts,
     dailyRawMaterialUsage,
     dailyChart,
     lowStockAlerts,
   };
 }
 
-export async function getSalesAnalytics(params?: {
-  startDate?: string | Date;
-  endDate?: string | Date;
-}): Promise<SalesAnalyticsReport> {
-  await dbConnect();
-
-  const filter: Record<string, unknown> = {};
-  if (params?.startDate || params?.endDate) {
-    const dateFilter: Record<string, Date> = {};
-    if (params.startDate) dateFilter.$gte = new Date(params.startDate);
-    if (params.endDate) {
-      const end = new Date(params.endDate);
-      end.setHours(23, 59, 59, 999);
-      dateFilter.$lte = end;
-    }
-    filter.createdAt = dateFilter;
-  }
-
-  const [completedSales, voidedCount] = await Promise.all([
-    SaleTransaction.find({ ...filter, status: "COMPLETED" })
-      .populate("items.product")
-      .lean(),
-    SaleTransaction.countDocuments({ ...filter, status: "VOIDED" }),
-  ]);
-
-  let totalRevenue = 0;
-  let totalItemsSold = 0;
-  const productAgg = new Map<
-    string,
-    {
-      productId: string;
-      productName: string;
-      quantitySold: number;
-      totalRevenue: number;
-    }
-  >();
-
-  for (const sale of completedSales) {
-    for (const item of sale.items) {
-      const price = decimalToNumber(item.unitPrice);
-      const subtotal = item.quantity * price;
-      totalRevenue += subtotal;
-      totalItemsSold += item.quantity;
-
-      const prod = item.product as unknown as {
-        _id: { toString: () => string };
-        name: string;
-      } | null;
-      const prodId = prod?._id ? prod._id.toString() : item.product.toString();
-      const prodName = prod?.name || "Unknown Product";
-
-      const existing = productAgg.get(prodId) || {
-        productId: prodId,
-        productName: prodName,
-        quantitySold: 0,
-        totalRevenue: 0,
-      };
-
-      existing.quantitySold += item.quantity;
-      existing.totalRevenue += subtotal;
-      productAgg.set(prodId, existing);
-    }
-  }
-
-  const topSellingProducts = Array.from(productAgg.values()).sort(
-    (a, b) => b.totalRevenue - a.totalRevenue,
-  );
-
-  return {
-    period: {
-      startDate: params?.startDate
-        ? new Date(params.startDate).toISOString()
-        : undefined,
-      endDate: params?.endDate
-        ? new Date(params.endDate).toISOString()
-        : undefined,
-    },
-    totalRevenue,
-    totalTransactionsCount: completedSales.length + voidedCount,
-    completedTransactionsCount: completedSales.length,
-    voidedTransactionsCount: voidedCount,
-    totalItemsSold,
-    topSellingProducts,
-  };
-}
+/// Deprecated
+// export async function getSalesAnalytics(...) { ... }
 
 export async function getProductionAnalytics(params?: {
   startDate?: string | Date;
@@ -2382,27 +3043,36 @@ export async function getProductionAnalytics(params?: {
   ]);
 
   let totalUnitsProduced = 0;
+  let totalUnitsFailed = 0;
   let totalRawMaterialCost = 0;
+  let totalProductionValue = 0;
+
   const productAgg = new Map<
     string,
     {
       productId: string;
       productName: string;
       quantityProduced: number;
+      quantityFailed: number;
       materialCost: number;
+      productionValue: number;
     }
   >();
 
   for (const entry of completedEntries) {
     for (const p of entry.products) {
       totalUnitsProduced += p.quantityProduced;
+      totalUnitsFailed += p.quantityFailed || 0;
 
       const batchCost = p.materialUsage.reduce(
         (acc: number, u: MaterialUsageDTO) =>
           acc + u.quantityUsed * decimalToNumber(u.unitCost),
         0,
       );
+      const outputVal = p.quantityProduced * decimalToNumber(p.unitPrice);
+
       totalRawMaterialCost += batchCost;
+      totalProductionValue += outputVal;
 
       const prod = p.product as unknown as {
         _id: { toString: () => string };
@@ -2415,11 +3085,15 @@ export async function getProductionAnalytics(params?: {
         productId: prodId,
         productName: prodName,
         quantityProduced: 0,
+        quantityFailed: 0,
         materialCost: 0,
+        productionValue: 0,
       };
 
       existing.quantityProduced += p.quantityProduced;
+      existing.quantityFailed += p.quantityFailed || 0;
       existing.materialCost += batchCost;
+      existing.productionValue += outputVal;
       productAgg.set(prodId, existing);
     }
   }
@@ -2437,35 +3111,73 @@ export async function getProductionAnalytics(params?: {
     completedBatchesCount: completedEntries.length,
     voidedBatchesCount: voidedCount,
     totalUnitsProduced,
+    totalUnitsFailed,
     totalRawMaterialCost,
+    totalProductionValue,
     productBreakdown: Array.from(productAgg.values()).sort(
       (a, b) => b.quantityProduced - a.quantityProduced,
     ),
   };
 }
 
-export async function getSimpleActivityReports(params?: {
+// ============================================================================
+// 10. TRANSACTIONS FEED (PER-ROLE & VOIDABLE)
+// ============================================================================
+
+export async function getTransactionsFeed(params?: {
   limit?: number;
+  signedBy?: string;
+  allowedTypes?: SimpleReportType[];
 }): Promise<SimpleReportsResult> {
   await dbConnect();
-  const limit = Math.min(Math.max(params?.limit || 100, 10), 250);
+  await autoExpireOverdueCarryovers();
 
-  const [purchases, productions, sales] = await Promise.all([
-    RawMaterialTransaction.find()
-      .populate("materials.material")
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean(),
-    ProductionEntry.find()
-      .populate("products.product")
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean(),
-    SaleTransaction.find()
-      .populate("items.product")
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean(),
+  const limit = Math.min(Math.max(params?.limit || 100, 10), 250);
+  const allowed = params?.allowedTypes
+    ? new Set(params.allowedTypes)
+    : new Set<SimpleReportType>([
+        "PURCHASE",
+        "DISPATCH",
+        "PRODUCTION",
+        "CARRYOVER",
+      ]);
+
+  const ownerFilter: Record<string, unknown> = params?.signedBy
+    ? { signedBy: params.signedBy }
+    : {};
+
+  const [purchases, dispatches, productions, carryovers] = await Promise.all([
+    allowed.has("PURCHASE")
+      ? RawMaterialTransaction.find(ownerFilter)
+          .populate("materials.material")
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean()
+      : Promise.resolve([]),
+    allowed.has("DISPATCH")
+      ? MaterialDispatch.find(ownerFilter)
+          .populate("allocations.department")
+          .populate("allocations.materials.rawMaterial")
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean()
+      : Promise.resolve([]),
+    allowed.has("PRODUCTION")
+      ? ProductionEntry.find(ownerFilter)
+          .populate("department")
+          .populate("products.product")
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean()
+      : Promise.resolve([]),
+    allowed.has("CARRYOVER")
+      ? DailyCarryover.find(ownerFilter)
+          .populate("department")
+          .populate("items.product")
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   const events: SimpleReportEventDTO[] = [];
@@ -2495,7 +3207,7 @@ export async function getSimpleActivityReports(params?: {
       id: tx._id.toString(),
       type: "PURCHASE",
       status: tx.status as "COMPLETED" | "VOIDED",
-      headline: preview ? `Bought ${preview}` : "Raw Material Purchase",
+      headline: preview ? `Purchased ${preview}` : "Raw Material Purchase",
       summary: `Total cost: ETB ${totalCost.toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -2508,17 +3220,78 @@ export async function getSimpleActivityReports(params?: {
     });
   }
 
+  for (const dispatch of dispatches) {
+    let totalDispatchedCost = 0;
+    const itemSummaries: Array<{ name: string; quantityLabel: string }> = [];
+    const deptNames: string[] = [];
+
+    for (const alloc of dispatch.allocations) {
+      const dept = alloc.department as unknown as { name?: string } | null;
+      const dName = dept?.name || "Department";
+      deptNames.push(dName);
+
+      for (const m of alloc.materials) {
+        const mat = m.rawMaterial as unknown as {
+          name?: string;
+          unit?: "g" | "ml" | "piece";
+        } | null;
+        const matName = mat?.name || "Material";
+        const qtyLabel = mat?.unit
+          ? formatWithAutoUnit(m.quantityIssued, mat.unit)
+          : String(m.quantityIssued);
+        totalDispatchedCost += m.quantityIssued * decimalToNumber(m.unitCost);
+        itemSummaries.push({
+          name: `${dName}: ${matName}`,
+          quantityLabel: qtyLabel,
+        });
+      }
+    }
+
+    const preview = itemSummaries
+      .map((i) => `${i.name} (${i.quantityLabel})`)
+      .join(", ");
+
+    events.push({
+      id: dispatch._id.toString(),
+      type: "DISPATCH",
+      status: dispatch.status as "COMPLETED" | "VOIDED",
+      departmentName: deptNames.join(", "),
+      headline: preview
+        ? `Transferred ${preview}`
+        : `Department Material Transfer`,
+      summary: `Dispatched value: ETB ${totalDispatchedCost.toLocaleString(
+        undefined,
+        {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        },
+      )}`,
+      items: itemSummaries,
+      amount: totalDispatchedCost,
+      note: dispatch.note || undefined,
+      timestamp: new Date(dispatch.createdAt).toISOString(),
+      signedBy: dispatch.signedBy,
+    });
+  }
+
   for (const entry of productions) {
     let batchCost = 0;
+    let outputValue = 0;
     const itemSummaries: Array<{ name: string; quantityLabel: string }> = [];
+    const dept = entry.department as unknown as { name?: string } | null;
 
     for (const p of entry.products) {
       const prod = p.product as unknown as { name?: string } | null;
       const prodName = prod?.name || "Product";
+      const failSuffix =
+        p.quantityFailed && p.quantityFailed > 0
+          ? `, ${p.quantityFailed} failed`
+          : "";
       itemSummaries.push({
         name: prodName,
-        quantityLabel: `${p.quantityProduced} pcs`,
+        quantityLabel: `${p.quantityProduced} pcs${failSuffix}`,
       });
+      outputValue += p.quantityProduced * decimalToNumber(p.unitPrice);
       for (const u of p.materialUsage) {
         batchCost += u.quantityUsed * decimalToNumber(u.unitCost);
       }
@@ -2532,62 +3305,65 @@ export async function getSimpleActivityReports(params?: {
       id: entry._id.toString(),
       type: "PRODUCTION",
       status: entry.status as "COMPLETED" | "VOIDED",
+      departmentName: dept?.name || undefined,
       headline: preview ? `Produced ${preview}` : "Production Batch",
-      summary: `Material cost: ETB ${batchCost.toLocaleString(undefined, {
+      summary: `Output: ETB ${outputValue.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })} • Cost: ETB ${batchCost.toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`,
       items: itemSummaries,
-      amount: batchCost,
+      amount: outputValue,
       note: entry.note || undefined,
       timestamp: new Date(entry.createdAt).toISOString(),
       signedBy: entry.signedBy,
     });
   }
 
-  for (const sale of sales) {
-    let totalRevenue = 0;
-    let totalCost = 0;
+  for (const co of carryovers) {
+    let totalValue = 0;
     const itemSummaries: Array<{ name: string; quantityLabel: string }> = [];
+    const dept = co.department as unknown as { name?: string } | null;
 
-    for (const item of sale.items) {
+    for (const item of co.items) {
       const prod = item.product as unknown as { name?: string } | null;
       const prodName = prod?.name || "Product";
       itemSummaries.push({
         name: prodName,
-        quantityLabel: `${item.quantity} pcs`,
+        quantityLabel: `${item.quantityCarried} pcs`,
       });
-      totalRevenue += item.quantity * decimalToNumber(item.unitPrice);
-      totalCost += item.quantity * decimalToNumber(item.unitCost);
+      totalValue += item.quantityCarried * decimalToNumber(item.unitPrice);
     }
 
-    const profit = totalRevenue - totalCost;
     const preview = itemSummaries
       .map((i) => `${i.name} (${i.quantityLabel})`)
       .join(", ");
 
     events.push({
-      id: sale._id.toString(),
-      type: "SALE",
-      status: sale.status as "COMPLETED" | "VOIDED",
-      headline: preview ? `Sold ${preview}` : "Customer Sale",
-      summary: `Revenue: ETB ${totalRevenue.toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })} • Profit: ETB ${profit.toLocaleString(undefined, {
+      id: co._id.toString(),
+      type: "CARRYOVER",
+      status: co.status as
+        | "ACTIVE"
+        | "CONSUMED"
+        | "EXPIRED_DISCARDED"
+        | "VOIDED",
+      departmentName: dept?.name || undefined,
+      headline: preview ? `Carryover ${preview}` : "Daily Carryover",
+      summary: `Carried value: ETB ${totalValue.toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`,
       items: itemSummaries,
-      amount: totalRevenue,
-      note: sale.note || undefined,
-      timestamp: new Date(sale.createdAt).toISOString(),
-      signedBy: sale.signedBy,
+      amount: totalValue,
+      timestamp: new Date(co.createdAt).toISOString(),
+      signedBy: co.signedBy,
     });
   }
 
   events.sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
   );
 
   return {
@@ -2595,8 +3371,285 @@ export async function getSimpleActivityReports(params?: {
     counts: {
       all: events.length,
       purchases: purchases.length,
-      sales: sales.length,
+      dispatches: dispatches.length,
       productions: productions.length,
+      carryovers: carryovers.length,
     },
   };
+}
+
+// ============================================================================
+// 11. MONTHLY SUMMARY REPORT GENERATION & PERSISTENCE
+// ============================================================================
+
+export async function generateMonthlySummaryReport(input: {
+  year: number;
+  month: number;
+}): Promise<MonthlySummaryReportDTO[]> {
+  await dbConnect();
+  await autoExpireOverdueCarryovers();
+
+  const { year, month } = input;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new ValidationError("Valid year is required.");
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new ValidationError("Month must be between 1 and 12.");
+  }
+
+  const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
+  const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+
+  const [
+    departments,
+    purchases,
+    dispatches,
+    productions,
+    createdCarryovers,
+    consumedCarryovers,
+    voidedCarryoversCountByDept,
+  ] = await Promise.all([
+    Department.find().lean(),
+    RawMaterialTransaction.find({
+      status: "COMPLETED",
+      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+    }).lean(),
+    MaterialDispatch.find({
+      status: "COMPLETED",
+      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+    }).lean(),
+    ProductionEntry.find({
+      status: "COMPLETED",
+      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+    }).lean(),
+    DailyCarryover.find({
+      status: { $ne: "VOIDED" },
+      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+    }).lean(),
+    DailyCarryover.find({
+      status: "CONSUMED",
+      $or: [
+        { consumedAt: { $gte: startOfMonth, $lte: endOfMonth } },
+        {
+          consumedAt: null,
+          updatedAt: { $gte: startOfMonth, $lte: endOfMonth },
+        },
+      ],
+    }).lean(),
+    DailyCarryover.find({
+      status: "VOIDED",
+      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+    }).lean(),
+  ]);
+
+  let orgPurchaseSpend = 0;
+  for (const tx of purchases) {
+    for (const m of tx.materials) {
+      orgPurchaseSpend += m.quantityBought * decimalToNumber(m.unitPrice);
+    }
+  }
+
+  interface Bucket {
+    departmentId: string | null;
+    totalPurchaseSpend: number;
+    totalDispatchedMaterialCost: number;
+    grossProductionValue: number;
+    totalProductionCOGS: number;
+    deferredCarryoverOut: number;
+    carryoverConsumedValue: number;
+    carryoverExpiredLoss: number;
+    totalUnitsProduced: number;
+    totalUnitsFailed: number;
+    purchasesCount: number;
+    dispatchesCount: number;
+    productionsCount: number;
+    carryoversVoidedCount: number;
+  }
+
+  const createEmptyBucket = (deptId: string | null): Bucket => ({
+    departmentId: deptId,
+    totalPurchaseSpend: 0,
+    totalDispatchedMaterialCost: 0,
+    grossProductionValue: 0,
+    totalProductionCOGS: 0,
+    deferredCarryoverOut: 0,
+    carryoverConsumedValue: 0,
+    carryoverExpiredLoss: 0,
+    totalUnitsProduced: 0,
+    totalUnitsFailed: 0,
+    purchasesCount: 0,
+    dispatchesCount: 0,
+    productionsCount: 0,
+    carryoversVoidedCount: 0,
+  });
+
+  const deptBuckets = new Map<string, Bucket>();
+  for (const d of departments) {
+    deptBuckets.set(d._id.toString(), createEmptyBucket(d._id.toString()));
+  }
+  const ensureDeptBucket = (deptId: string): Bucket => {
+    let b = deptBuckets.get(deptId);
+    if (!b) {
+      b = createEmptyBucket(deptId);
+      deptBuckets.set(deptId, b);
+    }
+    return b;
+  };
+
+  const orgBucket = createEmptyBucket(null);
+  orgBucket.totalPurchaseSpend = orgPurchaseSpend;
+  orgBucket.purchasesCount = purchases.length;
+
+  for (const d of dispatches) {
+    orgBucket.dispatchesCount += 1;
+    const seenDepts = new Set<string>();
+    for (const alloc of d.allocations) {
+      const deptId = alloc.department.toString();
+      const b = ensureDeptBucket(deptId);
+      if (!seenDepts.has(deptId)) {
+        b.dispatchesCount += 1;
+        seenDepts.add(deptId);
+      }
+      for (const m of alloc.materials) {
+        const cost = m.quantityIssued * decimalToNumber(m.unitCost);
+        orgBucket.totalDispatchedMaterialCost += cost;
+        b.totalDispatchedMaterialCost += cost;
+      }
+    }
+  }
+
+  for (const entry of productions) {
+    const deptId = entry.department.toString();
+    const b = ensureDeptBucket(deptId);
+    orgBucket.productionsCount += 1;
+    b.productionsCount += 1;
+
+    for (const p of entry.products) {
+      const val = p.quantityProduced * decimalToNumber(p.unitPrice);
+      orgBucket.grossProductionValue += val;
+      b.grossProductionValue += val;
+      orgBucket.totalUnitsProduced += p.quantityProduced || 0;
+      b.totalUnitsProduced += p.quantityProduced || 0;
+      orgBucket.totalUnitsFailed += p.quantityFailed || 0;
+      b.totalUnitsFailed += p.quantityFailed || 0;
+
+      for (const u of p.materialUsage) {
+        const cost = u.quantityUsed * decimalToNumber(u.unitCost);
+        orgBucket.totalProductionCOGS += cost;
+        b.totalProductionCOGS += cost;
+      }
+    }
+  }
+
+  for (const co of createdCarryovers) {
+    const deptId = co.department?.toString();
+    const b = deptId ? ensureDeptBucket(deptId) : null;
+    for (const item of co.items) {
+      const val = item.quantityCarried * decimalToNumber(item.unitPrice);
+      orgBucket.deferredCarryoverOut += val;
+      if (b) b.deferredCarryoverOut += val;
+
+      if (co.status === "EXPIRED_DISCARDED") {
+        orgBucket.carryoverExpiredLoss += val;
+        if (b) b.carryoverExpiredLoss += val;
+      }
+    }
+  }
+
+  for (const co of consumedCarryovers) {
+    const deptId = co.department?.toString();
+    const b = deptId ? ensureDeptBucket(deptId) : null;
+    for (const item of co.items) {
+      const val = item.quantityCarried * decimalToNumber(item.unitPrice);
+      orgBucket.carryoverConsumedValue += val;
+      if (b) b.carryoverConsumedValue += val;
+    }
+  }
+
+  for (const co of voidedCarryoversCountByDept) {
+    const deptId = co.department?.toString();
+    const b = deptId ? ensureDeptBucket(deptId) : null;
+    orgBucket.carryoversVoidedCount += 1;
+    if (b) b.carryoversVoidedCount += 1;
+  }
+
+  const allBuckets = [orgBucket, ...Array.from(deptBuckets.values())];
+  const now = new Date();
+
+  const savedReports: MonthlySummaryReportDTO[] = [];
+
+  for (const b of allBuckets) {
+    const netRealizedProfit =
+      b.grossProductionValue -
+      b.deferredCarryoverOut +
+      b.carryoverConsumedValue -
+      b.totalProductionCOGS;
+
+    const deptObjId = b.departmentId
+      ? new mongoose.Types.ObjectId(b.departmentId)
+      : null;
+
+    const doc = await MonthlySummaryReport.findOneAndUpdate(
+      { year, month, department: deptObjId },
+      {
+        $set: {
+          totalPurchaseSpend: mongoose.Types.Decimal128.fromString(
+            b.totalPurchaseSpend.toFixed(2),
+          ),
+          totalDispatchedMaterialCost: mongoose.Types.Decimal128.fromString(
+            b.totalDispatchedMaterialCost.toFixed(2),
+          ),
+          grossProductionValue: mongoose.Types.Decimal128.fromString(
+            b.grossProductionValue.toFixed(2),
+          ),
+          totalProductionCOGS: mongoose.Types.Decimal128.fromString(
+            b.totalProductionCOGS.toFixed(2),
+          ),
+          carryoverConsumedValue: mongoose.Types.Decimal128.fromString(
+            b.carryoverConsumedValue.toFixed(2),
+          ),
+          carryoverExpiredLoss: mongoose.Types.Decimal128.fromString(
+            b.carryoverExpiredLoss.toFixed(2),
+          ),
+          netRealizedProfit: mongoose.Types.Decimal128.fromString(
+            netRealizedProfit.toFixed(2),
+          ),
+          totalUnitsProduced: b.totalUnitsProduced,
+          totalUnitsFailed: b.totalUnitsFailed,
+          transactionCounts: {
+            purchases: b.purchasesCount,
+            dispatches: b.dispatchesCount,
+            productions: b.productionsCount,
+            carryoversVoided: b.carryoversVoidedCount,
+          },
+          lastAggregatedAt: now,
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    )
+      .populate("department")
+      .lean();
+
+    savedReports.push(toPlainObject<MonthlySummaryReportDTO>(doc));
+  }
+
+  return savedReports;
+}
+
+export async function listMonthlySummaryReports(params?: {
+  year?: number;
+  month?: number;
+}): Promise<MonthlySummaryReportDTO[]> {
+  await dbConnect();
+
+  const filter: Record<string, unknown> = {};
+  if (params?.year) filter.year = params.year;
+  if (params?.month) filter.month = params.month;
+
+  const docs = await MonthlySummaryReport.find(filter)
+    .populate("department")
+    .sort({ year: -1, month: -1, department: 1 })
+    .lean();
+
+  return docs.map((d) => toPlainObject<MonthlySummaryReportDTO>(d));
 }
