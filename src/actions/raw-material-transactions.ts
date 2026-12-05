@@ -8,7 +8,7 @@ import {
   listRawMaterialTransactions,
 } from "@/db/methods";
 import { resolveSignedBy } from "@/lib/auth-server";
-import { assertPermission } from "@/lib/rbac";
+import { assertPermission, resolveServerPermissions } from "@/lib/rbac";
 import { logger } from "@/lib/logger";
 import type {
   ActionResult,
@@ -19,21 +19,8 @@ import type {
   PaginatedResult,
 } from "@/types";
 
-/**
- * Server Action: Records a purchase transaction for raw materials.
- *
- * @param input - Transaction payload containing raw material items (material ID, quantity in base units, unit price),
- *                optional notes, and signedBy user name.
- * @returns ActionResult<RawMaterialTransactionDTO> with transaction details and updated stocks.
- *
- * Database side effects (Atomic Transaction):
- * - Atomically increments RawMaterialStock for each purchased material.
- * - Updates the latest RawMaterialPrice reference to reflect the most recent purchase cost.
- * - Records the immutable RawMaterialTransaction document (status: COMPLETED).
- * - Revalidates `/materials`, `/inventory`, `/transactions`, and `/`.
- */
 export async function createRawMaterialTransactionAction(
-  input: CreateRawMaterialTransactionInput
+  input: CreateRawMaterialTransactionInput,
 ): Promise<ActionResult<RawMaterialTransactionDTO>> {
   try {
     const data = await logger.track(
@@ -43,7 +30,7 @@ export async function createRawMaterialTransactionAction(
       async () => {
         await assertPermission(
           "canPurchaseRawMaterials",
-          "createRawMaterialTransactionAction"
+          "createRawMaterialTransactionAction",
         );
         const signedBy = await resolveSignedBy(input.signedBy);
         const result = await createRawMaterialTransaction({
@@ -54,10 +41,11 @@ export async function createRawMaterialTransactionAction(
         revalidatePath("/materials");
         revalidatePath("/inventory");
         revalidatePath("/transactions");
+        revalidatePath("/home");
         revalidatePath("/");
 
         return result;
-      }
+      },
     );
 
     return {
@@ -78,21 +66,8 @@ export async function createRawMaterialTransactionAction(
   }
 }
 
-/**
- * Server Action: Voids a previously completed raw material purchase transaction.
- *
- * @param input - Contains transactionId, voidReason, and signedBy.
- * @returns ActionResult<RawMaterialTransactionDTO> with VOIDED status and timestamp.
- *
- * Database side effects (Atomic Transaction):
- * - Validates that the purchase has not already been voided.
- * - Verifies that sufficient inventory remains to reverse the purchase.
- * - Atomically decrements the RawMaterialStock for each item.
- * - Marks transaction status as VOIDED with audit reason and operator info.
- * - Revalidates `/materials`, `/inventory`, `/transactions`, and `/`.
- */
 export async function voidRawMaterialTransactionAction(
-  input: VoidTransactionInput
+  input: VoidTransactionInput,
 ): Promise<ActionResult<RawMaterialTransactionDTO>> {
   try {
     const data = await logger.track(
@@ -100,29 +75,32 @@ export async function voidRawMaterialTransactionAction(
       "voidRawMaterialTransactionAction",
       input,
       async () => {
-        await assertPermission(
-          "canVoidTransactions",
-          "voidRawMaterialTransactionAction"
-        );
+        const perms = await resolveServerPermissions();
+        if (!perms.canVoidAnyTransaction && !perms.canPurchaseRawMaterials) {
+          throw new Error(
+            "Unauthorized: You do not have permission to void purchase transactions.",
+          );
+        }
         const signedBy = await resolveSignedBy(input.signedBy);
-        const result = await voidRawMaterialTransaction({
-          ...input,
-          signedBy,
-        });
+        const result = await voidRawMaterialTransaction(
+          { ...input, signedBy },
+          perms.canVoidAnyTransaction ? undefined : { requireSignedBy: signedBy },
+        );
 
         revalidatePath("/materials");
         revalidatePath("/inventory");
         revalidatePath("/transactions");
+        revalidatePath("/home");
         revalidatePath("/");
 
         return result;
-      }
+      },
     );
 
     return {
       success: true,
       data,
-      message: "Purchase transaction voided and stock restored successfully.",
+      message: "Purchase transaction voided and Central Warehouse stock restored.",
     };
   } catch (error: unknown) {
     const message =
@@ -135,14 +113,8 @@ export async function voidRawMaterialTransactionAction(
   }
 }
 
-/**
- * Server Action: Fetches a single raw material purchase transaction by ID.
- *
- * @param id - MongoDB ObjectId of the transaction.
- * @returns ActionResult<RawMaterialTransactionDTO>
- */
 export async function getRawMaterialTransactionAction(
-  id: string
+  id: string,
 ): Promise<ActionResult<RawMaterialTransactionDTO>> {
   try {
     const data = await logger.track(
@@ -151,7 +123,7 @@ export async function getRawMaterialTransactionAction(
       { id },
       async () => {
         return await getRawMaterialTransactionById(id);
-      }
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
@@ -163,14 +135,8 @@ export async function getRawMaterialTransactionAction(
   }
 }
 
-/**
- * Server Action: Lists raw material purchase transactions with filtering (date range, status) and pagination.
- *
- * @param params - Optional filters (startDate, endDate, status, page, limit).
- * @returns ActionResult<PaginatedResult<RawMaterialTransactionDTO>>
- */
 export async function listRawMaterialTransactionsAction(
-  params?: TransactionFilterParams
+  params?: TransactionFilterParams,
 ): Promise<ActionResult<PaginatedResult<RawMaterialTransactionDTO>>> {
   try {
     const data = await logger.track(
@@ -179,7 +145,7 @@ export async function listRawMaterialTransactionsAction(
       params || {},
       async () => {
         return await listRawMaterialTransactions(params);
-      }
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
