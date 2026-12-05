@@ -1,57 +1,34 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import {
   getDashboardSummary,
-  getSalesAnalytics,
   getProductionAnalytics,
-  calculateDailyCarryOver,
-  getSimpleActivityReports,
+  generateMonthlySummaryReport,
+  listMonthlySummaryReports,
 } from "@/db/methods";
 import { assertPermission } from "@/lib/rbac";
-import {
-  resolveClerkUserProfiles,
-  formatActorDisplayName,
-} from "@/lib/auth-server";
 import { logger } from "@/lib/logger";
 import type {
   ActionResult,
   DashboardSummaryDTO,
-  DailyCarryOverDTO,
-  SalesAnalyticsReport,
+  DashboardSummaryQuery,
   ProductionAnalyticsReport,
-  SimpleReportsResult,
-  SimpleReportType,
+  MonthlySummaryReportDTO,
 } from "@/types";
 
-/**
- * Server Action: Computes the comprehensive real-time executive dashboard metrics.
- *
- * Metrics computed:
- * - Active counts of catalogue materials and manufactured products.
- * - Current total asset valuation of raw materials and finished inventory.
- * - Today's sales revenue, COGS-deducted profit, sales count, and units sold.
- * - Today's production cost, production runs, and total units produced.
- * - 7-day rolling revenue, cost, and net profit trends for visual charts.
- * - 30-day monthly sales and net profit totals.
- * - Serverless on-the-fly Daily Carryover calculation (unsold goods carried from yesterday + today's remaining unsold).
- * - Low stock inventory alerts based on safety thresholds.
- *
- * @returns ActionResult<DashboardSummaryDTO>
- */
 export async function getDashboardSummaryAction(
-  carryOverDate?: string
+  query?: DashboardSummaryQuery,
 ): Promise<ActionResult<DashboardSummaryDTO>> {
   try {
     const data = await logger.track(
       "ACTION:REPORTS",
       "getDashboardSummaryAction",
-      { carryOverDate },
+      query || {},
       async () => {
         await assertPermission("canViewHome", "getDashboardSummaryAction");
-        return await getDashboardSummary(
-          carryOverDate ? { carryOverDate } : undefined
-        );
-      }
+        return await getDashboardSummary(query);
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
@@ -63,81 +40,12 @@ export async function getDashboardSummaryAction(
   }
 }
 
-/**
- * Server Action: Computes daily product carryover on the fly (100% serverless, zero crons needed).
- *
- * Mathematical logic:
- * - Current stock $S$ is read directly from ProductStock.
- * - Production on target date $P$ is summed from completed ProductionEntry records.
- * - Carried over from prior days = $\max(0, S - P)$.
- * - Today's unsold remaining = $\min(S, P)$.
- * - If querying a historical date, historical stock is reconstructed from past sales & production ledger entries.
- * - Multiplies remaining quantities by recipe raw material costs for precise asset valuation.
- *
- * @param date - Optional ISO date string (YYYY-MM-DD); defaults to current date.
- * @returns ActionResult<DailyCarryOverDTO>
- */
-export async function calculateDailyCarryOverAction(
-  date?: string
-): Promise<ActionResult<DailyCarryOverDTO>> {
-  try {
-    const data = await logger.track(
-      "ACTION:REPORTS",
-      "calculateDailyCarryOverAction",
-      { date },
-      async () => {
-        await assertPermission("canViewHome", "calculateDailyCarryOverAction");
-        return await calculateDailyCarryOver(date);
-      }
-    );
-    return { success: true, data };
-  } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to calculate daily carryover.";
-    return { success: false, error: message };
-  }
-}
+/// Deprecated: calculateDailyCarryOverAction replaced by persisted DailyCarryover actions in carryovers.ts
+// export async function calculateDailyCarryOverAction(...) { ... }
 
-/**
- * Server Action: Generates sales analytics including total revenue, transactions count,
- * voided rate, total items sold, and top-selling products.
- *
- * @param params - Optional date range { startDate, endDate }.
- * @returns ActionResult<SalesAnalyticsReport>
- */
-export async function getSalesAnalyticsAction(params?: {
-  startDate?: string | Date;
-  endDate?: string | Date;
-}): Promise<ActionResult<SalesAnalyticsReport>> {
-  try {
-    const data = await logger.track(
-      "ACTION:REPORTS",
-      "getSalesAnalyticsAction",
-      params || {},
-      async () => {
-        await assertPermission("canViewHome", "getSalesAnalyticsAction");
-        return await getSalesAnalytics(params);
-      }
-    );
-    return { success: true, data };
-  } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to load sales analytics.";
-    return { success: false, error: message };
-  }
-}
+/// Deprecated: getSalesAnalyticsAction removed with SaleTransaction deprecation
+// export async function getSalesAnalyticsAction(...) { ... }
 
-/**
- * Server Action: Generates production analytics including total production batches,
- * units manufactured, total raw material costs consumed, and product breakdowns.
- *
- * @param params - Optional date range { startDate, endDate }.
- * @returns ActionResult<ProductionAnalyticsReport>
- */
 export async function getProductionAnalyticsAction(params?: {
   startDate?: string | Date;
   endDate?: string | Date;
@@ -150,7 +58,7 @@ export async function getProductionAnalyticsAction(params?: {
       async () => {
         await assertPermission("canViewHome", "getProductionAnalyticsAction");
         return await getProductionAnalytics(params);
-      }
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
@@ -162,67 +70,63 @@ export async function getProductionAnalyticsAction(params?: {
   }
 }
 
-/**
- * Server Action: Fetches simplified human-readable operations reports (Buys, Sales, Productions)
- * enriched with Clerk full names and avatars (visible to Admin & SuperAdmin).
- */
-export async function getSimpleActivityReportsAction(params?: {
-  type?: SimpleReportType;
-  search?: string;
-  limit?: number;
-}): Promise<ActionResult<SimpleReportsResult>> {
+/// Deprecated: getSimpleActivityReportsAction moved to getTransactionsFeedAction in src/actions/transactions.ts
+// export async function getSimpleActivityReportsAction(...) { ... }
+
+export async function generateMonthlyReportAction(input: {
+  year: number;
+  month: number;
+}): Promise<ActionResult<MonthlySummaryReportDTO[]>> {
   try {
     const data = await logger.track(
       "ACTION:REPORTS",
-      "getSimpleActivityReportsAction",
-      params || {},
+      "generateMonthlyReportAction",
+      input,
       async () => {
-        await assertPermission("canViewReports", "getSimpleActivityReportsAction");
-        const reportData = await getSimpleActivityReports({
-          limit: params?.limit,
-        });
-
-        const profiles = await resolveClerkUserProfiles(
-          reportData.items.map((item) => item.signedBy || "")
+        await assertPermission(
+          "canViewReports",
+          "generateMonthlyReportAction",
         );
-
-        let enriched = reportData.items.map((item) => {
-          const profile = formatActorDisplayName(item.signedBy, profiles);
-          return {
-            ...item,
-            actorName: profile.fullName,
-            actorImageUrl: profile.imageUrl,
-          };
-        });
-
-        if (params?.type) {
-          enriched = enriched.filter((item) => item.type === params.type);
-        }
-
-        if (params?.search && params.search.trim()) {
-          const q = params.search.trim().toLowerCase();
-          enriched = enriched.filter(
-            (item) =>
-              item.headline.toLowerCase().includes(q) ||
-              item.summary.toLowerCase().includes(q) ||
-              (item.note && item.note.toLowerCase().includes(q)) ||
-              (item.actorName && item.actorName.toLowerCase().includes(q))
-          );
-        }
-
-        return {
-          items: enriched,
-          counts: reportData.counts,
-        };
-      }
+        const result = await generateMonthlySummaryReport(input);
+        revalidatePath("/reports");
+        return result;
+      },
     );
 
+    return {
+      success: true,
+      data,
+      message: `Monthly report for ${input.year}-${String(input.month).padStart(2, "0")} generated and saved.`,
+    };
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to generate monthly report.";
+    return { success: false, error: message };
+  }
+}
+
+export async function listMonthlyReportsAction(params?: {
+  year?: number;
+  month?: number;
+}): Promise<ActionResult<MonthlySummaryReportDTO[]>> {
+  try {
+    const data = await logger.track(
+      "ACTION:REPORTS",
+      "listMonthlyReportsAction",
+      params || {},
+      async () => {
+        await assertPermission("canViewReports", "listMonthlyReportsAction");
+        return await listMonthlySummaryReports(params);
+      },
+    );
     return { success: true, data };
   } catch (error: unknown) {
     const message =
       error instanceof Error
         ? error.message
-        : "Failed to load activity reports.";
+        : "Failed to load monthly reports.";
     return { success: false, error: message };
   }
 }
