@@ -29,7 +29,7 @@ const STRINGS = {
   roleLabels: {
     super_admin: "SuperAdmin",
     admin: "Admin",
-    sale: "Sale",
+    storekeeper: "Storekeeper",
     producer: "Producer",
     staff: "Staff",
   } satisfies Record<UserRole, string>,
