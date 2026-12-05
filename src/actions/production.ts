@@ -8,7 +8,7 @@ import {
   listProductionEntries,
 } from "@/db/methods";
 import { resolveSignedBy } from "@/lib/auth-server";
-import { assertPermission } from "@/lib/rbac";
+import { assertPermission, resolveServerPermissions } from "@/lib/rbac";
 import { logger } from "@/lib/logger";
 import type {
   ActionResult,
@@ -19,23 +19,8 @@ import type {
   PaginatedResult,
 } from "@/types";
 
-/**
- * Server Action: Records a factory manufacturing/production batch.
- *
- * @param input - Contains products manufactured (productId, quantityProduced, optional materialUsage overrides),
- *                optional notes, and signedBy operator name.
- * @returns ActionResult<ProductionEntryDTO> with batch summary, material costs, and inventory updates.
- *
- * Database side effects (Atomic Transaction):
- * - Validates that sufficient raw material inventory exists for each ingredient in the recipe.
- * - Atomically decrements the required raw materials from RawMaterialStock.
- * - Snapshots the exact unit cost of each raw material used at the moment of production.
- * - Atomically increments ProductStock for each manufactured output product.
- * - Creates an immutable ProductionEntry document (status: COMPLETED).
- * - Revalidates `/production`, `/inventory`, `/products`, `/materials`, and `/`.
- */
 export async function createProductionEntryAction(
-  input: CreateProductionEntryInput
+  input: CreateProductionEntryInput,
 ): Promise<ActionResult<ProductionEntryDTO>> {
   try {
     const data = await logger.track(
@@ -50,14 +35,16 @@ export async function createProductionEntryAction(
           signedBy,
         });
 
-        revalidatePath("/production");
         revalidatePath("/inventory");
-        revalidatePath("/products");
         revalidatePath("/materials");
+        revalidatePath("/transactions");
+        revalidatePath("/carryover");
+        revalidatePath("/home");
+        revalidatePath("/notifications");
         revalidatePath("/");
 
         return result;
-      }
+      },
     );
 
     return {
@@ -78,22 +65,8 @@ export async function createProductionEntryAction(
   }
 }
 
-/**
- * Server Action: Voids a previously recorded production batch.
- *
- * @param input - Contains entryId, voidReason, and signedBy operator name.
- * @returns ActionResult<ProductionEntryDTO> with VOIDED status and timestamp.
- *
- * Database side effects (Atomic Transaction):
- * - Checks that the batch has not already been voided.
- * - Verifies that the produced products are still in inventory (have not already been sold).
- * - Atomically decrements the produced units from ProductStock.
- * - Atomically refunds the consumed raw materials back to RawMaterialStock.
- * - Marks the ProductionEntry status as VOIDED with audit reason and operator info.
- * - Revalidates `/production`, `/inventory`, `/products`, `/materials`, and `/`.
- */
 export async function voidProductionEntryAction(
-  input: VoidTransactionInput
+  input: VoidTransactionInput,
 ): Promise<ActionResult<ProductionEntryDTO>> {
   try {
     const data = await logger.track(
@@ -101,27 +74,33 @@ export async function voidProductionEntryAction(
       "voidProductionEntryAction",
       input,
       async () => {
-        await assertPermission("canVoidTransactions", "voidProductionEntryAction");
+        const perms = await resolveServerPermissions();
+        if (!perms.canVoidAnyTransaction && !perms.canProduce) {
+          throw new Error(
+            "Unauthorized: You do not have permission to void production entries.",
+          );
+        }
         const signedBy = await resolveSignedBy(input.signedBy);
-        const result = await voidProductionEntry({
-          ...input,
-          signedBy,
-        });
+        const result = await voidProductionEntry(
+          { ...input, signedBy },
+          perms.canVoidAnyTransaction ? undefined : { requireSignedBy: signedBy },
+        );
 
-        revalidatePath("/production");
         revalidatePath("/inventory");
-        revalidatePath("/products");
         revalidatePath("/materials");
+        revalidatePath("/transactions");
+        revalidatePath("/home");
+        revalidatePath("/notifications");
         revalidatePath("/");
 
         return result;
-      }
+      },
     );
 
     return {
       success: true,
       data,
-      message: "Production entry voided and stock restored successfully.",
+      message: "Production entry voided and department floor stock restored.",
     };
   } catch (error: unknown) {
     const message =
@@ -136,14 +115,8 @@ export async function voidProductionEntryAction(
   }
 }
 
-/**
- * Server Action: Retrieves a specific production entry by ID with product and material breakdowns.
- *
- * @param id - MongoDB ObjectId of the production entry.
- * @returns ActionResult<ProductionEntryDTO>
- */
 export async function getProductionEntryAction(
-  id: string
+  id: string,
 ): Promise<ActionResult<ProductionEntryDTO>> {
   try {
     const data = await logger.track(
@@ -152,7 +125,7 @@ export async function getProductionEntryAction(
       { id },
       async () => {
         return await getProductionEntryById(id);
-      }
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
@@ -164,14 +137,8 @@ export async function getProductionEntryAction(
   }
 }
 
-/**
- * Server Action: Lists production entries with date range, status filters, and pagination.
- *
- * @param params - Optional filters (startDate, endDate, status, page, limit).
- * @returns ActionResult<PaginatedResult<ProductionEntryDTO>>
- */
 export async function listProductionEntriesAction(
-  params?: TransactionFilterParams
+  params?: TransactionFilterParams,
 ): Promise<ActionResult<PaginatedResult<ProductionEntryDTO>>> {
   try {
     const data = await logger.track(
@@ -180,7 +147,7 @@ export async function listProductionEntriesAction(
       params || {},
       async () => {
         return await listProductionEntries(params);
-      }
+      },
     );
     return { success: true, data };
   } catch (error: unknown) {
