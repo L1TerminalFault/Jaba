@@ -74,7 +74,7 @@ export default function IntroPage() {
           gsap.set(shape, {
             fill: "transparent",
             stroke: shape.dataset.origStroke,
-            strokeWidth: 2.5, // shape.getAttribute("stroke-width") || 1.5,
+            strokeWidth: 7, // shape.getAttribute("stroke-width") || 1.5,
           });
         });
     
