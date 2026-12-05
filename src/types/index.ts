@@ -7,6 +7,12 @@ export type RawMaterialUnit = "g" | "ml" | "piece";
 
 export type TransactionStatus = "COMPLETED" | "VOIDED";
 
+export type CarryoverStatus =
+  | "ACTIVE"
+  | "CONSUMED"
+  | "EXPIRED_DISCARDED"
+  | "VOIDED";
+
 // ==========================================
 // DTOs (Safe, Serialized Plain Objects for Frontend)
 // ==========================================
@@ -37,7 +43,17 @@ export interface OutputProductDTO {
   createdAt: string;
   updatedAt: string;
   currentPrice?: number;
-  currentStock?: number;
+  /// Deprecated
+  // currentStock?: number;
+}
+
+export interface DepartmentDTO {
+  _id: string;
+  name: string;
+  products: Array<string | OutputProductDTO>;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProductPriceDTO {
@@ -65,14 +81,25 @@ export interface RawMaterialStockDTO {
   valuation?: number;
 }
 
-export interface ProductStockDTO {
+export interface ProductionFloorStockDTO {
   _id: string;
-  product: string | OutputProductDTO;
+  department: string | DepartmentDTO;
+  rawMaterial: string | RawMaterialDTO;
   quantity: number;
   createdAt: string;
   updatedAt: string;
   valuation?: number;
 }
+
+/// Deprecated
+// export interface ProductStockDTO {
+//   _id: string;
+//   product: string | OutputProductDTO;
+//   quantity: number;
+//   createdAt: string;
+//   updatedAt: string;
+//   valuation?: number;
+// }
 
 export interface RawMaterialTransactionItemDTO {
   material: string | RawMaterialDTO;
@@ -92,6 +119,29 @@ export interface RawMaterialTransactionDTO {
   updatedAt: string;
 }
 
+export interface MaterialDispatchItemDTO {
+  rawMaterial: string | RawMaterialDTO;
+  quantityIssued: number;
+  unitCost: number;
+  subtotal?: number;
+}
+
+export interface MaterialDispatchAllocationDTO {
+  department: string | DepartmentDTO;
+  materials: MaterialDispatchItemDTO[];
+}
+
+export interface MaterialDispatchDTO {
+  _id: string;
+  allocations: MaterialDispatchAllocationDTO[];
+  signedBy: string;
+  note?: string;
+  status: TransactionStatus;
+  totalDispatchedCost: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MaterialUsageDTO {
   rawMaterial: string | RawMaterialDTO;
   quantityUsed: number;
@@ -102,58 +152,95 @@ export interface MaterialUsageDTO {
 export interface ProductionItemDTO {
   product: string | OutputProductDTO;
   quantityProduced: number;
+  quantityFailed: number;
+  unitPrice: number;
   materialUsage: MaterialUsageDTO[];
   batchCost?: number;
+  outputValue?: number;
 }
 
 export interface ProductionEntryDTO {
   _id: string;
+  department: string | DepartmentDTO;
   products: ProductionItemDTO[];
   signedBy: string;
   note?: string;
   status: TransactionStatus;
   totalProductionCost: number;
+  totalProductionValue: number;
   totalUnitsProduced: number;
+  totalUnitsFailed: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface SaleItemDTO {
+/// Deprecated
+// export interface SaleItemDTO {
+//   product: string | OutputProductDTO;
+//   quantity: number;
+//   unitPrice: number;
+//   unitCost?: number;
+//   subtotal?: number;
+//   profit?: number;
+// }
+//
+// export interface SaleTransactionDTO {
+//   _id: string;
+//   items: SaleItemDTO[];
+//   signedBy: string;
+//   note?: string;
+//   status: TransactionStatus;
+//   totalRevenue: number;
+//   totalCost: number;
+//   netProfit: number;
+//   totalItemsCount: number;
+//   createdAt: string;
+//   updatedAt: string;
+// }
+
+export interface DailyCarryoverItemDTO {
   product: string | OutputProductDTO;
-  quantity: number;
+  quantityCarried: number;
   unitPrice: number;
-  unitCost?: number;
   subtotal?: number;
-  profit?: number;
 }
 
-export interface SaleTransactionDTO {
+export interface DailyCarryoverDTO {
   _id: string;
-  items: SaleItemDTO[];
+  department: string | DepartmentDTO;
+  items: DailyCarryoverItemDTO[];
+  expiresAt: string;
+  consumedAt?: string | null;
   signedBy: string;
-  note?: string;
-  status: TransactionStatus;
-  totalRevenue: number;
-  totalCost: number;
-  netProfit: number;
-  totalItemsCount: number;
+  status: CarryoverStatus;
+  totalQuantity: number;
+  totalValue: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface DailyCarryOverItemDTO {
-  product: string | OutputProductDTO;
-  quantityRemaining: number;
-  unitCost: number;
-  valuation: number;
-}
-
-export interface DailyCarryOverDTO {
-  _id?: string;
-  date: string;
-  items: DailyCarryOverItemDTO[];
-  totalQuantity: number;
-  totalValuation: number;
+export interface MonthlySummaryReportDTO {
+  _id: string;
+  year: number;
+  month: number;
+  department: string | DepartmentDTO | null;
+  totalPurchaseSpend: number;
+  totalDispatchedMaterialCost: number;
+  grossProductionValue: number;
+  totalProductionCOGS: number;
+  carryoverConsumedValue: number;
+  carryoverExpiredLoss: number;
+  netRealizedProfit: number;
+  totalUnitsProduced: number;
+  totalUnitsFailed: number;
+  transactionCounts: {
+    purchases: number;
+    dispatches: number;
+    productions: number;
+    carryoversVoided: number;
+  };
+  lastAggregatedAt: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -197,6 +284,18 @@ export interface UpdateOutputProductInput {
   isActive?: boolean;
 }
 
+export interface CreateDepartmentInput {
+  name: string;
+  products?: string[];
+  isActive?: boolean;
+}
+
+export interface UpdateDepartmentInput {
+  name?: string;
+  products?: string[];
+  isActive?: boolean;
+}
+
 export interface SetPriceInput {
   targetId: string; // product ID or rawMaterial ID
   unitPrice: number;
@@ -214,6 +313,23 @@ export interface CreateRawMaterialTransactionInput {
   signedBy?: string; // If omitted, resolved from Clerk auth
 }
 
+export interface MaterialDispatchItemInput {
+  rawMaterial: string;
+  quantityIssued: number;
+  unitCost?: number; // Optional: defaults to RawMaterialPrice
+}
+
+export interface MaterialDispatchAllocationInput {
+  department: string;
+  materials: MaterialDispatchItemInput[];
+}
+
+export interface CreateMaterialDispatchInput {
+  allocations: MaterialDispatchAllocationInput[];
+  note?: string;
+  signedBy?: string;
+}
+
 export interface ProductionMaterialUsageInput {
   rawMaterial: string;
   quantityUsed: number;
@@ -223,27 +339,44 @@ export interface ProductionMaterialUsageInput {
 export interface ProductionProductInput {
   product: string;
   quantityProduced: number;
-  materialUsage?: ProductionMaterialUsageInput[]; // Optional: defaults to product.recipe * quantityProduced
+  quantityFailed?: number;
+  unitPrice?: number; // Optional: defaults to ProductPrice
+  materialUsage?: ProductionMaterialUsageInput[]; // Optional: defaults to product.recipe * (quantityProduced + quantityFailed)
 }
 
 export interface CreateProductionEntryInput {
+  department: string;
   products: ProductionProductInput[];
   note?: string;
   signedBy?: string; // If omitted, resolved from Clerk auth
 }
 
-export interface SaleItemInput {
+export interface DailyCarryoverItemInput {
   product: string;
-  quantity: number;
+  quantityCarried: number;
   unitPrice?: number; // Optional: defaults to ProductPrice
-  unitCost?: number; // Optional: defaults to calculated product recipe cost
 }
 
-export interface CreateSaleTransactionInput {
-  items: SaleItemInput[];
-  note?: string;
-  signedBy?: string; // If omitted, resolved from Clerk auth
+export interface CreateDailyCarryoverInput {
+  department: string;
+  items: DailyCarryoverItemInput[];
+  expiresAt?: string | Date;
+  signedBy?: string;
 }
+
+/// Deprecated
+// export interface SaleItemInput {
+//   product: string;
+//   quantity: number;
+//   unitPrice?: number;
+//   unitCost?: number;
+// }
+//
+// export interface CreateSaleTransactionInput {
+//   items: SaleItemInput[];
+//   note?: string;
+//   signedBy?: string;
+// }
 
 export interface VoidTransactionInput {
   id: string;
@@ -272,6 +405,13 @@ export interface TransactionFilterParams extends PaginationParams, DateRangeFilt
   signedBy?: string;
   search?: string;
   itemId?: string; // product or raw material ID
+  departmentId?: string;
+}
+
+export interface CarryoverFilterParams extends PaginationParams, DateRangeFilter {
+  status?: CarryoverStatus;
+  signedBy?: string;
+  departmentId?: string;
 }
 
 export interface PaginatedResult<T> {
@@ -288,17 +428,42 @@ export interface PaginatedResult<T> {
 // Dashboard & Analytics
 // ==========================================
 
+export type DashboardTimeframeMode = "daily" | "weekly" | "monthly" | "custom";
+
+export interface DashboardSummaryQuery {
+  viewMode?: DashboardTimeframeMode;
+  startDate?: string;
+  endDate?: string;
+}
+
 export interface LowStockAlert {
   id: string;
   name: string;
-  type: "raw_material" | "product";
+  type: "raw_material" | "floor_material";
+  departmentId?: string;
+  departmentName?: string;
   unit?: RawMaterialUnit;
   currentStock: number;
   threshold: number;
 }
 
+export interface WastedProductItemDTO {
+  id: string;
+  sourceType: "EXPIRED_CARRYOVER" | "FAILED_PRODUCTION";
+  productId: string;
+  productName: string;
+  departmentId?: string;
+  departmentName?: string;
+  quantity: number;
+  estimatedLoss: number;
+  timestamp: string;
+  signedBy?: string;
+}
+
 export interface DailyRawMaterialUsageItem {
   rawMaterialId: string;
+  departmentId: string;
+  departmentName: string;
   name: string;
   unit: RawMaterialUnit;
   usedToday: number;
@@ -312,41 +477,61 @@ export interface DailyRawMaterialUsageItem {
 }
 
 export interface DashboardSummaryDTO {
+  timeframe: {
+    viewMode: DashboardTimeframeMode;
+    startDate: string;
+    endDate: string;
+  };
+  departments: Array<{ _id: string; name: string }>;
   totalRawMaterialsCount: number;
   totalProductsCount: number;
+  totalDepartmentsCount: number;
   totalRawMaterialStockValue: number;
-  totalProductStockValue: number;
-  todaySalesRevenue: number;
-  todayProfit: number;
+  totalFloorStockValue: number;
+  /// Deprecated
+  // totalProductStockValue: number;
+  periodRealizedValue: number;
+  periodProductionValue: number;
+  periodProductionCost: number;
+  periodProfit: number;
+  periodProductionCount: number;
+  periodUnitsProduced: number;
+  periodUnitsFailed: number;
+  todayRealizedValue: number;
+  todayProductionValue: number;
   todayProductionCost: number;
-  todaySalesCount: number;
-  todayUnitsSold: number;
+  todayProfit: number;
   todayProductionCount: number;
   todayUnitsProduced: number;
-  weeklySalesRevenue: number;
+  todayUnitsFailed: number;
+  weeklyRealizedValue: number;
+  weeklyProductionCost: number;
   weeklyProfit: number;
-  monthlySalesRevenue: number;
+  monthlyRealizedValue: number;
+  monthlyProductionCost: number;
   monthlyProfit: number;
-  dailyCarryOver?: DailyCarryOverDTO;
+  activeCarryovers: DailyCarryoverDTO[];
+  wastedProducts: WastedProductItemDTO[];
   dailyRawMaterialUsage: DailyRawMaterialUsageItem[];
   dailyChart: Array<{ date: string; revenue: number; cost: number; net: number }>;
   lowStockAlerts: LowStockAlert[];
 }
 
-export interface SalesAnalyticsReport {
-  period: { startDate?: string; endDate?: string };
-  totalRevenue: number;
-  totalTransactionsCount: number;
-  completedTransactionsCount: number;
-  voidedTransactionsCount: number;
-  totalItemsSold: number;
-  topSellingProducts: Array<{
-    productId: string;
-    productName: string;
-    quantitySold: number;
-    totalRevenue: number;
-  }>;
-}
+/// Deprecated
+// export interface SalesAnalyticsReport {
+//   period: { startDate?: string; endDate?: string };
+//   totalRevenue: number;
+//   totalTransactionsCount: number;
+//   completedTransactionsCount: number;
+//   voidedTransactionsCount: number;
+//   totalItemsSold: number;
+//   topSellingProducts: Array<{
+//     productId: string;
+//     productName: string;
+//     quantitySold: number;
+//     totalRevenue: number;
+//   }>;
+// }
 
 export interface ProductionAnalyticsReport {
   period: { startDate?: string; endDate?: string };
@@ -354,20 +539,30 @@ export interface ProductionAnalyticsReport {
   completedBatchesCount: number;
   voidedBatchesCount: number;
   totalUnitsProduced: number;
+  totalUnitsFailed: number;
   totalRawMaterialCost: number;
+  totalProductionValue: number;
   productBreakdown: Array<{
     productId: string;
     productName: string;
     quantityProduced: number;
+    quantityFailed: number;
     materialCost: number;
+    productionValue: number;
   }>;
 }
 
 // ==========================================
-// Simplified Human-Readable Reports
+// Transactions Feed (formerly Simple Activity Reports)
 // ==========================================
 
-export type SimpleReportType = "PURCHASE" | "SALE" | "PRODUCTION";
+export type SimpleReportType =
+  | "PURCHASE"
+  | "DISPATCH"
+  | "PRODUCTION"
+  | "CARRYOVER";
+  /// Deprecated
+  // | "SALE";
 
 export interface SimpleReportItemSummary {
   name: string;
@@ -377,7 +572,8 @@ export interface SimpleReportItemSummary {
 export interface SimpleReportEventDTO {
   id: string;
   type: SimpleReportType;
-  status: TransactionStatus;
+  status: TransactionStatus | CarryoverStatus;
+  departmentName?: string;
   headline: string;
   summary: string;
   items: SimpleReportItemSummary[];
@@ -394,8 +590,11 @@ export interface SimpleReportsResult {
   counts: {
     all: number;
     purchases: number;
-    sales: number;
+    dispatches: number;
     productions: number;
+    carryovers: number;
+    /// Deprecated
+    // sales: number;
   };
 }
 
