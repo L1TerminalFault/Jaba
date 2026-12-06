@@ -1,0 +1,195 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import { motion } from "framer-motion";
+import type { WastedProductItemDTO } from "@/types";
+import SectionPopupModal from "./SectionPopupModal";
+import {
+  FiTrash2,
+  FiCheckCircle,
+  FiClock,
+  FiMaximize2,
+  FiGrid,
+} from "react-icons/fi";
+
+// ============================================================================
+// STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
+// ============================================================================
+const STRINGS = {
+  title: "የተበላሹ እና ጊዜያቸው ያለፈባቸው ምርቶች",
+  subtitle: "Wasted Products by Department (Expired Carryovers & Failed Batches)",
+  emptyText: "No expired or failed product waste recorded in this timeframe.",
+  expiredBadge: "Expired",
+  failedBadge: "Failed Batch",
+  unitsLabel: "units",
+  lossPrefix: "Loss: ETB",
+  expandTooltip: "Open larger view",
+};
+
+interface WastedProductsCardProps {
+  items: WastedProductItemDTO[];
+  departments: Array<{ _id: string; name: string }>;
+}
+
+export default function WastedProductsCard({
+  items,
+  departments,
+}: WastedProductsCardProps) {
+  const [popupOpen, setPopupOpen] = useState(false);
+
+  const columns = useMemo(() => {
+    const map = new Map<
+      string,
+      { id: string; name: string; items: WastedProductItemDTO[] }
+    >();
+
+    for (const d of departments) {
+      map.set(d._id, { id: d._id, name: d.name, items: [] });
+    }
+
+    for (const item of items) {
+      const deptId = item.departmentId || item.departmentName || "other";
+      const deptName = item.departmentName || "Department";
+      const col = map.get(deptId) || { id: deptId, name: deptName, items: [] };
+      col.items.push(item);
+      map.set(deptId, col);
+    }
+
+    return Array.from(map.values()).filter((c) => c.items.length > 0);
+  }, [items, departments]);
+
+  const renderColumns = (inPopup: boolean) => {
+    if (columns.length === 0) {
+      return (
+        <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-300">
+          <FiCheckCircle className="size-4 text-emerald-400 shrink-0" />
+          <span>{STRINGS.emptyText}</span>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 ${
+          inPopup ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-3"
+        } gap-4 items-start`}
+      >
+        {columns.map((col) => (
+          <div
+            key={col.id}
+            className="rounded-2xl border border-theme-border/35 bg-theme-background/35 p-3.5 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-theme-border/25">
+              <div className="flex items-center gap-2 min-w-0">
+                <FiGrid className="size-3.5 text-rose-400 shrink-0" />
+                <span className="text-xs font-bold text-theme-text truncate">
+                  {col.name}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-theme-text/50 shrink-0">
+                {col.items.length}
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {(inPopup ? col.items : col.items.slice(0, 6)).map((item) => {
+                const isExpired = item.sourceType === "EXPIRED_CARRYOVER";
+                const ts = new Date(item.timestamp);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between p-3.5 rounded-2xl border border-rose-500/25 bg-rose-500/5 backdrop-blur-md gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            isExpired
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-rose-500/20 text-rose-300"
+                          }`}
+                        >
+                          {isExpired
+                            ? STRINGS.expiredBadge
+                            : STRINGS.failedBadge}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-bold text-theme-text mt-1 truncate">
+                        {item.productName}
+                      </h4>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-theme-text/45 font-mono mt-0.5">
+                        <FiClock className="size-2.5" />
+                        {ts.toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="text-base font-black text-rose-400 font-mono block">
+                        {item.quantity.toLocaleString()} {STRINGS.unitsLabel}
+                      </span>
+                      <span className="text-[10px] text-theme-text/55 font-mono">
+                        {STRINGS.lossPrefix}{" "}
+                        {item.estimatedLoss.toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.35 }}
+        className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-theme-border/30">
+          <div>
+            <div className="flex items-center gap-2">
+              <FiTrash2 className="size-5 text-rose-400" />
+              <h3 className="text-base font-bold text-theme-text">
+                {STRINGS.title}
+              </h3>
+            </div>
+            <p className="text-xs text-theme-text/55 mt-1">
+              {STRINGS.subtitle}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPopupOpen(true)}
+            title={STRINGS.expandTooltip}
+            aria-label={STRINGS.expandTooltip}
+            className="flex size-8 items-center justify-center rounded-xl border border-theme-border/50 bg-theme-background/50 text-theme-text/70 hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors shrink-0"
+          >
+            <FiMaximize2 className="size-3.5" />
+          </button>
+        </div>
+
+        {renderColumns(false)}
+      </motion.div>
+
+      <SectionPopupModal
+        isOpen={popupOpen}
+        onClose={() => setPopupOpen(false)}
+        title={STRINGS.title}
+        subtitle={STRINGS.subtitle}
+        icon={<FiTrash2 className="size-5 text-rose-400" />}
+      >
+        {renderColumns(true)}
+      </SectionPopupModal>
+    </>
+  );
+}
