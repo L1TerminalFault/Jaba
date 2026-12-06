@@ -6,6 +6,7 @@ import {
   getProductionAnalytics,
   generateMonthlySummaryReport,
   listMonthlySummaryReports,
+  resetOperationalDataForNewMonth,
 } from "@/db/methods";
 import { assertPermission } from "@/lib/rbac";
 import { logger } from "@/lib/logger";
@@ -73,21 +74,20 @@ export async function getProductionAnalyticsAction(params?: {
 /// Deprecated: getSimpleActivityReportsAction moved to getTransactionsFeedAction in src/actions/transactions.ts
 // export async function getSimpleActivityReportsAction(...) { ... }
 
-export async function generateMonthlyReportAction(input: {
-  year: number;
-  month: number;
-}): Promise<ActionResult<MonthlySummaryReportDTO[]>> {
+export async function generateMonthlyReportAction(): Promise<
+  ActionResult<MonthlySummaryReportDTO[]>
+> {
   try {
     const data = await logger.track(
       "ACTION:REPORTS",
       "generateMonthlyReportAction",
-      input,
+      {},
       async () => {
         await assertPermission(
           "canViewReports",
           "generateMonthlyReportAction",
         );
-        const result = await generateMonthlySummaryReport(input);
+        const result = await generateMonthlySummaryReport();
         revalidatePath("/reports");
         return result;
       },
@@ -96,13 +96,69 @@ export async function generateMonthlyReportAction(input: {
     return {
       success: true,
       data,
-      message: `Monthly report for ${input.year}-${String(input.month).padStart(2, "0")} generated and saved.`,
+      message: "Last 30 days monthly report generated and saved.",
     };
   } catch (error: unknown) {
     const message =
       error instanceof Error
         ? error.message
         : "Failed to generate monthly report.";
+    return { success: false, error: message };
+  }
+}
+
+const RESET_CONFIRMATION_PHRASE = "Reset all transaction logs and inventory";
+
+export async function resetMonthlyCycleAction(
+  confirmationText: string,
+): Promise<
+  ActionResult<{
+    deletedPurchases: number;
+    deletedDispatches: number;
+    deletedProductions: number;
+    deletedCarryovers: number;
+    clearedFloorStocks: number;
+    resetWarehouseStocks: number;
+  }>
+> {
+  try {
+    if (confirmationText !== RESET_CONFIRMATION_PHRASE) {
+      return {
+        success: false,
+        error: `Confirmation text must match exactly: "${RESET_CONFIRMATION_PHRASE}".`,
+      };
+    }
+
+    const data = await logger.track(
+      "ACTION:REPORTS",
+      "resetMonthlyCycleAction",
+      { confirmed: true },
+      async () => {
+        await assertPermission("canViewReports", "resetMonthlyCycleAction");
+        const result = await resetOperationalDataForNewMonth();
+        revalidatePath("/reports");
+        revalidatePath("/transactions");
+        revalidatePath("/inventory");
+        revalidatePath("/materials");
+        revalidatePath("/carryover");
+        revalidatePath("/home");
+        revalidatePath("/notifications");
+        revalidatePath("/");
+        return result;
+      },
+    );
+
+    return {
+      success: true,
+      data,
+      message:
+        "All operational transactions and inventory stock balances have been reset for the new month. Catalogues, departments, prices, and saved reports were preserved.",
+    };
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to reset transactions and inventory.";
     return { success: false, error: message };
   }
 }
