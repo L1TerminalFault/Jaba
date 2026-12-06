@@ -6,29 +6,44 @@ import { motion } from "framer-motion";
 import { getDashboardSummaryAction } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
 import { formatWithAutoUnit } from "@/lib/units";
-import type { DailyRawMaterialUsageItem, LowStockAlert } from "@/types";
+import type {
+  DailyRawMaterialUsageItem,
+  LowStockAlert,
+  WastedProductItemDTO,
+} from "@/types";
 import {
   MdOutlineWarningAmber,
   MdOutlineCheckCircle,
   MdOutlineSync,
 } from "react-icons/md";
-import { FiLayers, FiAlertTriangle, FiCheckCircle } from "react-icons/fi";
+import {
+  FiLayers,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiTrash2,
+} from "react-icons/fi";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
   pageTitle: "Notifications & System Alerts",
-  pageSubtitle: "Real-time alerts for inventory thresholds and daily raw material usage pace",
+  pageSubtitle:
+    "Real-time alerts for wasted products, inventory thresholds, and daily raw material usage pace",
   refreshBtn: "Refresh Alerts",
+  wastedHeading: "Wasted Products (Expired & Failed)",
   materialUsageHeading: "Daily Raw Material Usage",
   lowStockHeading: "Low Stock Inventory Alerts",
-  emptyText: "No unread alerts. Inventory thresholds and operations are operating normally.",
+  emptyWastedText: "No expired or failed product waste recorded.",
+  emptyText:
+    "No unread alerts. Inventory thresholds and operations are operating normally.",
   noUsageText: "No raw materials consumed in production today yet.",
   alertTypeLowStock: "Low Stock Warning",
   minThreshold: "Safety Threshold:",
   overPaceBadge: "High Daily Usage",
   normalPaceBadge: "Normal Pace",
+  expiredBadge: "Expired",
+  failedBadge: "Failed Batch",
   usedTodayLabel: "Used today:",
   daysLeftPrefix: "~",
   daysLeftSuffix: "days left",
@@ -41,6 +56,7 @@ export default function NotificationsPage() {
 
   const [alerts, setAlerts] = useState<LowStockAlert[]>([]);
   const [usage, setUsage] = useState<DailyRawMaterialUsageItem[]>([]);
+  const [wasted, setWasted] = useState<WastedProductItemDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadAlerts = useCallback(async () => {
@@ -50,16 +66,26 @@ export default function NotificationsPage() {
     const res = await getDashboardSummaryAction();
     if (res.success && res.data) {
       setAlerts(res.data.lowStockAlerts || []);
-      setUsage((res.data.dailyRawMaterialUsage || []).filter((m) => m.usedToday > 0));
+      setWasted(res.data.wastedProducts || []);
+      setUsage(
+        (res.data.dailyRawMaterialUsage || []).filter((m) => m.usedToday > 0),
+      );
     }
     setLoading(false);
   }, [rbacLoading, permissions.canViewHome]);
 
   useEffect(() => {
     if (!rbacLoading && !permissions.canViewHome) {
-      router.replace(permissions.canViewInventory ? "/inventory" : "/settings");
+      router.replace(
+        permissions.canViewInventory ? "/inventory" : "/settings",
+      );
     }
-  }, [rbacLoading, permissions.canViewHome, permissions.canViewInventory, router]);
+  }, [
+    rbacLoading,
+    permissions.canViewHome,
+    permissions.canViewInventory,
+    router,
+  ]);
 
   useEffect(() => {
     loadAlerts();
@@ -81,7 +107,6 @@ export default function NotificationsPage() {
       transition={{ type: "spring", stiffness: 320, damping: 30 }}
       className="flex flex-col gap-6"
     >
-      {/* Title Bar */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-theme-border/60 pb-5">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-theme-text md:text-3xl">
@@ -98,10 +123,66 @@ export default function NotificationsPage() {
           disabled={loading}
           className="flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-theme-border bg-theme-card px-4 py-2 text-xs font-semibold text-theme-text hover:border-theme-accent transition-colors cursor-pointer shadow-sm"
         >
-          <MdOutlineSync className={`size-4 ${loading ? "animate-spin" : ""}`} />
+          <MdOutlineSync
+            className={`size-4 ${loading ? "animate-spin" : ""}`}
+          />
           <span>{STRINGS.refreshBtn}</span>
         </button>
       </div>
+
+      {/* Wasted Products (Expired & Failed) */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <FiTrash2 className="size-4 text-rose-400" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-theme-text/70">
+            {STRINGS.wastedHeading}
+          </h2>
+        </div>
+
+        {wasted.length === 0 ? (
+          <div className="flex items-center gap-2.5 p-4 rounded-2xl border border-theme-border/40 bg-theme-card/50 text-xs text-theme-text/55">
+            <FiCheckCircle className="size-4 text-emerald-400 shrink-0" />
+            <span>{STRINGS.emptyWastedText}</span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {wasted.map((item) => {
+              const isExpired = item.sourceType === "EXPIRED_CARRYOVER";
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10"
+                >
+                  <div>
+                    <span
+                      className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                        isExpired
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-rose-500/20 text-rose-300"
+                      }`}
+                    >
+                      {isExpired ? STRINGS.expiredBadge : STRINGS.failedBadge}
+                      {item.departmentName ? ` • ${item.departmentName}` : ""}
+                    </span>
+                    <div className="text-sm font-bold text-theme-text mt-1">
+                      {item.productName}
+                    </div>
+                  </div>
+
+                  <div className="text-right font-mono">
+                    <div className="text-sm font-black text-rose-400">
+                      {item.quantity.toLocaleString()} pcs
+                    </div>
+                    <div className="text-[10px] text-theme-text/55">
+                      ETB {item.estimatedLoss.toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Daily Raw Material Usage Section */}
       <section className="space-y-3">
@@ -121,7 +202,7 @@ export default function NotificationsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {usage.map((item) => (
               <div
-                key={item.rawMaterialId}
+                key={`${item.departmentId}-${item.rawMaterialId}`}
                 className={`p-4 rounded-2xl border space-y-2 ${
                   item.isOverDailyBudget
                     ? "border-amber-500/40 bg-amber-500/10"
@@ -129,9 +210,14 @@ export default function NotificationsPage() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-theme-text">
-                    {item.name}
-                  </span>
+                  <div>
+                    <span className="text-[10px] font-semibold text-theme-text/55 block">
+                      {item.departmentName}
+                    </span>
+                    <span className="text-sm font-bold text-theme-text">
+                      {item.name}
+                    </span>
+                  </div>
                   {item.isOverDailyBudget ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
                       <FiAlertTriangle className="size-3" />
@@ -148,14 +234,23 @@ export default function NotificationsPage() {
                 <div className="flex items-center justify-between text-xs font-mono text-theme-text/75">
                   <span>
                     {STRINGS.usedTodayLabel}{" "}
-                    <strong className={item.isOverDailyBudget ? "text-amber-300" : "text-theme-text"}>
+                    <strong
+                      className={
+                        item.isOverDailyBudget
+                          ? "text-amber-300"
+                          : "text-theme-text"
+                      }
+                    >
                       {formatWithAutoUnit(item.usedToday, item.unit)}
                     </strong>
                   </span>
                   {item.estimatedDaysLeftAtTodayPace !== null && (
                     <span className="text-theme-text/50">
                       {STRINGS.daysLeftPrefix}
-                      {Math.max(0, Math.round(item.estimatedDaysLeftAtTodayPace * 10) / 10)}{" "}
+                      {Math.max(
+                        0,
+                        Math.round(item.estimatedDaysLeftAtTodayPace * 10) / 10,
+                      )}{" "}
                       {STRINGS.daysLeftSuffix}
                     </span>
                   )}
@@ -194,6 +289,7 @@ export default function NotificationsPage() {
                   <div>
                     <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block">
                       {STRINGS.alertTypeLowStock}
+                      {alert.departmentName ? ` • ${alert.departmentName}` : ""}
                     </span>
                     <span className="text-sm font-semibold text-theme-text">
                       {alert.name}
