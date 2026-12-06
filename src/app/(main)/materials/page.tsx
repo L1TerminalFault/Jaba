@@ -24,7 +24,8 @@ export default function MaterialsInventoryPage() {
 
   const [materials, setMaterials] = useState<RawMaterialDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [purchaseMaterial, setPurchaseMaterial] = useState<RawMaterialDTO | null>(null);
+  const [purchaseMaterial, setPurchaseMaterial] =
+    useState<RawMaterialDTO | null>(null);
   const [showBatchPurchase, setShowBatchPurchase] = useState(false);
 
   const fetchMaterials = useCallback(async () => {
@@ -47,7 +48,7 @@ export default function MaterialsInventoryPage() {
     }
 
     if (!permissions.canViewRawMaterials) {
-      router.replace("/products");
+      router.replace("/inventory");
     }
   }, [
     rbacLoading,
@@ -72,14 +73,16 @@ export default function MaterialsInventoryPage() {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <InventoryHeader
-        activeTab="materials"
+        activeTab="warehouse"
         onOpenBatchPurchase={() => setShowBatchPurchase(true)}
       />
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <div className="size-8 rounded-full border-2 border-theme-accent border-t-transparent animate-spin mb-3" />
-          <p className="text-xs text-theme-text/60">{STRINGS.loadingMaterials}</p>
+          <p className="text-xs text-theme-text/60">
+            {STRINGS.loadingMaterials}
+          </p>
         </div>
       ) : (
         <MaterialStockList
