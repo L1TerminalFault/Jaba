@@ -1,26 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDashboardSummary } from "@/db/methods";
 import { logger } from "@/lib/logger";
+import type { DashboardTimeframeMode } from "@/types";
 
-/**
- * GET /api/reports/dashboard
- * Computes live real-time factory analytics, today's sales/production, carryover,
- * weekly/monthly stats, and low stock alerts.
- */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const carryOverDate = searchParams.get("carryOverDate") || undefined;
+  const viewMode =
+    (searchParams.get("viewMode") as DashboardTimeframeMode) || undefined;
+  const startDate = searchParams.get("startDate") || undefined;
+  const endDate = searchParams.get("endDate") || undefined;
 
   try {
     const data = await logger.track(
       "API:REPORTS",
       "GET /api/reports/dashboard",
-      { carryOverDate },
-      async () => {
-        return await getDashboardSummary(
-          carryOverDate ? { carryOverDate } : undefined
-        );
-      }
+      { viewMode, startDate, endDate },
+      async () => getDashboardSummary({ viewMode, startDate, endDate }),
     );
     return NextResponse.json({ success: true, data });
   } catch (error: unknown) {
@@ -30,7 +25,7 @@ export async function GET(req: NextRequest) {
         : "Failed to generate dashboard summary.";
     return NextResponse.json(
       { success: false, error: message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
