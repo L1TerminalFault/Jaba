@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useTransition, startTransition } from "react";
+import { useEffect, useState, useCallback, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   listMonthlyReportsAction,
   generateMonthlyReportAction,
+  resetMonthlyCycleAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
 import type { MonthlySummaryReportDTO } from "@/types";
@@ -19,24 +20,46 @@ import {
   FiTrendingUp,
   FiLayers,
   FiAlertCircle,
+  FiAlertTriangle,
+  FiInfo,
+  FiTrash2,
+  FiX,
 } from "react-icons/fi";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
+const CONFIRMATION_PHRASE = "Reset all transaction logs and inventory";
+
 const STRINGS = {
   title: "Monthly Reports",
   subtitle:
-    "Persisted organization-wide and per-department monthly financial & operational rollups",
+    "Save the last 30 days of financial & operational analytics and prepare for the next monthly cycle",
+  disclaimerTitle: "Monthly Cycle Recommendation",
+  disclaimerBody:
+    "Generate and save the report for the last 30 days of analytics before starting a new month. Resetting transactions and inventory is recommended afterward for cleaner, more accurate profit and COGS calculations in the next month (Catalogues, Departments, Prices, and Saved Reports are never deleted).",
   generateBtn: "Generate & Save Report",
   generatingBtn: "Generating...",
+  resetBtn: "Reset Month",
   emptyText:
-    "No saved monthly report for the selected month yet. Click 'Generate & Save Report' above to compute and save it.",
-  orgSummaryTitle: "Organization-Wide Summary",
+    "No saved monthly report yet. Click 'Generate & Save Report' above to save the last 30 days of analytics.",
+  orgSummaryTitle: "Organization-Wide Summary (Last 30 Days)",
   deptBreakdownTitle: "Department Breakdown",
   verifyingAccess: "Verifying access permissions...",
   loadingReports: "Loading monthly summary reports...",
   currency: "ETB",
+  resetModalTitle: "Confirm Monthly Reset",
+  resetModalWarning:
+    "Please verify this action is intentional. This reset is meant to be performed only once per month after saving your monthly report.",
+  resetModalClearedList:
+    "Clears: All purchases, material transfers, production entries, daily carryovers, and sets Central Warehouse & Department Floor stock balances to zero.",
+  resetModalPreservedList:
+    "Preserved untouched: Raw Material & Product Catalogues, Departments, Prices, and Saved Monthly Reports.",
+  resetModalPromptPrefix: "To confirm, type",
+  resetModalInputPlaceholder: CONFIRMATION_PHRASE,
+  resetModalCancel: "Cancel",
+  resetModalSubmit: "Reset Transactions & Inventory",
+  resetModalSubmitting: "Resetting...",
   monthNames: [
     "January",
     "February",
@@ -64,10 +87,8 @@ export default function ReportsPage() {
   const router = useRouter();
   const { permissions, isLoading: rbacLoading } = usePermissions();
 
-  const [now, setNow] = useState<Date | null>(null);
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedMonth, setSelectedMonth] = useState<number>(1);
   const [reports, setReports] = useState<MonthlySummaryReportDTO[]>([]);
+  const [activePeriodKey, setActivePeriodKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -75,13 +96,10 @@ export default function ReportsPage() {
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    const now = new Date();
-    startTransition(() => {
-      setSelectedYear(now.getFullYear());
-      setSelectedMonth(now.getMonth() + 1);
-    });
-  }, []);
+  // Reset confirmation modal state
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
     if (rbacLoading || !permissions.canViewReports) return;
@@ -90,6 +108,11 @@ export default function ReportsPage() {
     const res = await listMonthlyReportsAction();
     if (res.success && res.data) {
       setReports(res.data);
+      if (res.data.length > 0) {
+        const latest = res.data[0];
+        const latestKey = `${latest.year}-${String(latest.month).padStart(2, "0")}`;
+        setActivePeriodKey((prev) => prev || latestKey);
+      }
     }
     setLoading(false);
   }, [rbacLoading, permissions.canViewReports]);
@@ -124,11 +147,18 @@ export default function ReportsPage() {
     return Array.from(map.entries()).map(([key, val]) => ({ key, ...val }));
   }, [reports]);
 
+  const effectivePeriodKey =
+    activePeriodKey && savedPeriods.some((p) => p.key === activePeriodKey)
+      ? activePeriodKey
+      : savedPeriods[0]?.key || null;
+
   const activeMonthReports = useMemo(() => {
-    return reports.filter(
-      (r) => r.year === selectedYear && r.month === selectedMonth,
-    );
-  }, [reports, selectedYear, selectedMonth]);
+    if (!effectivePeriodKey) return [];
+    const [yStr, mStr] = effectivePeriodKey.split("-");
+    const year = Number(yStr);
+    const month = Number(mStr);
+    return reports.filter((r) => r.year === year && r.month === month);
+  }, [reports, effectivePeriodKey]);
 
   const orgReport = useMemo(
     () => activeMonthReports.find((r) => !r.department) || null,
@@ -143,18 +173,59 @@ export default function ReportsPage() {
   const handleGenerateAndSave = () => {
     startTransition(async () => {
       setFeedback(null);
-      const res = await generateMonthlyReportAction({
-        year: selectedYear,
-        month: selectedMonth,
-      });
-      if (res.success) {
+      const res = await generateMonthlyReportAction();
+      if (res.success && res.data) {
         setFeedback({
           type: "success",
-          text: res.message || "Monthly report generated and saved.",
+          text: res.message || "Last 30 days report generated and saved.",
+        });
+        if (res.data.length > 0) {
+          const first = res.data[0];
+          setActivePeriodKey(
+            `${first.year}-${String(first.month).padStart(2, "0")}`,
+          );
+        }
+        fetchReports();
+      } else if (!res.success) {
+        setFeedback({ type: "error", text: res.error });
+      }
+    });
+  };
+
+  const openResetModal = () => {
+    setConfirmText("");
+    setResetError(null);
+    setShowResetModal(true);
+  };
+
+  const closeResetModal = () => {
+    if (isPending) return;
+    setShowResetModal(false);
+    setConfirmText("");
+    setResetError(null);
+  };
+
+  const handleConfirmReset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (confirmText !== CONFIRMATION_PHRASE) {
+      setResetError(`Please type "${CONFIRMATION_PHRASE}" exactly to confirm.`);
+      return;
+    }
+
+    startTransition(async () => {
+      setResetError(null);
+      setFeedback(null);
+      const res = await resetMonthlyCycleAction(confirmText);
+      if (res.success) {
+        setShowResetModal(false);
+        setConfirmText("");
+        setFeedback({
+          type: "success",
+          text: res.message || "Transactions and inventory reset successfully.",
         });
         fetchReports();
       } else {
-        setFeedback({ type: "error", text: res.error });
+        setResetError(res.error);
       }
     });
   };
@@ -168,18 +239,9 @@ export default function ReportsPage() {
     );
   }
 
-  const yearOptions = Array.from(
-    new Set([
-      // now.getFullYear(),
-      // now.getFullYear() - 1,
-      ...(now ? [now.getFullYear(), now.getFullYear() - 1] : []),
-      ...reports.map((r) => r.year),
-    ]),
-  ).sort((a, b) => b - a);
-
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Header & Generate Controls */}
+      {/* Header & Top Action Buttons */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -194,34 +256,6 @@ export default function ReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-          <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(Number(e.target.value))}
-            className="rounded-2xl border border-theme-border/50 bg-theme-card/80 px-3 py-2 text-xs font-semibold text-theme-text focus:border-theme-accent focus:outline-none cursor-pointer"
-          >
-            {STRINGS.monthNames.map((name, idx) => (
-              <option
-                key={name}
-                value={idx + 1}
-                className="bg-gray-900 text-white"
-              >
-                {name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-2xl border border-theme-border/50 bg-theme-card/80 px-3 py-2 text-xs font-semibold text-theme-text focus:border-theme-accent focus:outline-none cursor-pointer"
-          >
-            {yearOptions.map((y) => (
-              <option key={y} value={y} className="bg-gray-900 text-white">
-                {y}
-              </option>
-            ))}
-          </select>
-
           <button
             type="button"
             onClick={handleGenerateAndSave}
@@ -232,6 +266,16 @@ export default function ReportsPage() {
             <span>
               {isPending ? STRINGS.generatingBtn : STRINGS.generateBtn}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openResetModal}
+            disabled={isPending}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-2xl border border-rose-500/45 bg-rose-500/15 text-xs font-bold text-rose-300 hover:bg-rose-500/25 active:scale-95 cursor-pointer shadow-md disabled:opacity-50"
+          >
+            <FiTrash2 className="size-3.5" />
+            <span>{STRINGS.resetBtn}</span>
           </button>
 
           <button
@@ -247,6 +291,19 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {/* Usage Disclaimer */}
+      <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-500/35 bg-amber-500/10 backdrop-blur-md">
+        <FiInfo className="size-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+            {STRINGS.disclaimerTitle}
+          </h2>
+          <p className="text-xs text-theme-text/80 leading-relaxed">
+            {STRINGS.disclaimerBody}
+          </p>
+        </div>
+      </div>
+
       {feedback && (
         <div
           className={`p-3.5 rounded-2xl border text-xs font-semibold ${
@@ -259,7 +316,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {/* Saved Months Quick Switcher */}
+      {/* Saved Reports Quick Switcher */}
       {savedPeriods.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-theme-text/55">
@@ -267,16 +324,12 @@ export default function ReportsPage() {
             Saved reports:
           </span>
           {savedPeriods.map((p) => {
-            const active =
-              p.year === selectedYear && p.month === selectedMonth;
+            const active = p.key === effectivePeriodKey;
             return (
               <button
                 key={p.key}
                 type="button"
-                onClick={() => {
-                  setSelectedYear(p.year);
-                  setSelectedMonth(p.month);
-                }}
+                onClick={() => setActivePeriodKey(p.key)}
                 className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                   active
                     ? "bg-theme-accent text-black border-theme-accent"
@@ -403,15 +456,18 @@ export default function ReportsPage() {
 
             <div className="flex flex-wrap items-center gap-3 pt-2 text-[11px] font-mono text-theme-text/65">
               <span>
-                Purchases: <strong>{orgReport.transactionCounts.purchases}</strong>
+                Purchases:{" "}
+                <strong>{orgReport.transactionCounts.purchases}</strong>
               </span>
               <span>•</span>
               <span>
-                Transfers: <strong>{orgReport.transactionCounts.dispatches}</strong>
+                Transfers:{" "}
+                <strong>{orgReport.transactionCounts.dispatches}</strong>
               </span>
               <span>•</span>
               <span>
-                Productions: <strong>{orgReport.transactionCounts.productions}</strong>
+                Productions:{" "}
+                <strong>{orgReport.transactionCounts.productions}</strong>
               </span>
               <span>•</span>
               <span>
@@ -436,12 +492,16 @@ export default function ReportsPage() {
                   <thead>
                     <tr className="border-b border-theme-border/25 text-theme-text/50 uppercase tracking-wider text-[10px]">
                       <th className="py-2.5 px-3">Department</th>
-                      <th className="py-2.5 px-3 text-right">Dispatched Cost</th>
+                      <th className="py-2.5 px-3 text-right">
+                        Dispatched Cost
+                      </th>
                       <th className="py-2.5 px-3 text-right">Gross Output</th>
                       <th className="py-2.5 px-3 text-right">COGS</th>
                       <th className="py-2.5 px-3 text-right">Expired Loss</th>
                       <th className="py-2.5 px-3 text-right">Net Profit</th>
-                      <th className="py-2.5 px-3 text-right">Produced / Failed</th>
+                      <th className="py-2.5 px-3 text-right">
+                        Produced / Failed
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-theme-border/15">
@@ -484,12 +544,113 @@ export default function ReportsPage() {
               </div>
             ) : (
               <p className="text-xs text-theme-text/45">
-                No department breakdowns recorded for this month.
+                No department breakdowns recorded for this period.
               </p>
             )}
           </div>
         </motion.div>
       )}
+
+      {/* Red Warning Reset Confirmation Modal */}
+      <AnimatePresence>
+        {showResetModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+            <div
+              className="fixed inset-0"
+              onClick={closeResetModal}
+              aria-hidden="true"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative z-10 w-full max-w-lg rounded-3xl border border-rose-500/50 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-rose-500/25">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 shrink-0">
+                    <FiAlertTriangle className="size-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-rose-300">
+                      {STRINGS.resetModalTitle}
+                    </h3>
+                    <p className="text-[11px] text-rose-200/70">
+                      Destructive monthly cycle reset
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeResetModal}
+                  disabled={isPending}
+                  className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
+                >
+                  <FiX className="size-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 p-3.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-xs text-rose-200 leading-relaxed">
+                <p className="font-bold text-rose-300">
+                  {STRINGS.resetModalWarning}
+                </p>
+                <p>{STRINGS.resetModalClearedList}</p>
+                <p className="text-emerald-300 font-semibold">
+                  {STRINGS.resetModalPreservedList}
+                </p>
+              </div>
+
+              {resetError && (
+                <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs text-rose-200">
+                  {resetError}
+                </div>
+              )}
+
+              <form onSubmit={handleConfirmReset} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-theme-text/80 block">
+                    {STRINGS.resetModalPromptPrefix}{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono select-all">
+                      {CONFIRMATION_PHRASE}
+                    </code>
+                  </label>
+                  <input
+                    type="text"
+                    value={confirmText}
+                    onChange={(e) => setConfirmText(e.target.value)}
+                    placeholder={STRINGS.resetModalInputPlaceholder}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="w-full rounded-xl border border-rose-500/40 bg-theme-card/70 p-2.5 text-xs font-mono text-theme-text placeholder:text-theme-text/30 focus:border-rose-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={closeResetModal}
+                    disabled={isPending}
+                    className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
+                  >
+                    {STRINGS.resetModalCancel}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      isPending || confirmText !== CONFIRMATION_PHRASE
+                    }
+                    className="flex-1 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white hover:bg-rose-500 active:scale-95 cursor-pointer transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {isPending
+                      ? STRINGS.resetModalSubmitting
+                      : STRINGS.resetModalSubmit}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
