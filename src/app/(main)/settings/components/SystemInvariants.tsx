@@ -8,11 +8,11 @@ import { MdOutlineSecurity } from "react-icons/md";
 const STRINGS = {
   invariantsTitle: "System Invariants & Business Logic",
   invariantsSubtitle: "Strict ACID guarantees enforced on all transactions and stock mutations",
-  rule1: "1. Atomic Transactions: All purchases, production batches, and sales execute in MongoDB transactions.",
+  rule1: "1. Atomic Transactions: All purchases, dispatches, productions, and carryovers execute in MongoDB transactions.",
   rule2: "2. Negative Stock Protection: Decrement operations enforce { quantity: { $gte: requiredQty } }.",
-  rule3: "3. Dynamic COGS Snapshots: Material unit costs are snapshotted at time of production and sale.",
-  rule4: "4. Exact Delta Reversals: Voiding transactions reverses stock mutations with inventory validation.",
-  rule5: "5. Serverless Carryover: Unsold finished products roll over daily on-the-fly without crons.",
+  rule3: "3. Dynamic Price & COGS Snapshots: Unit prices and costs are snapshotted at dispatch, production, and carryover.",
+  rule4: "4. Exact Delta Reversals: Voiding transactions reverses warehouse or department floor stock mutations.",
+  rule5: "5. Daily Carryover Accounting: Deferred while ACTIVE/EXPIRED_DISCARDED and realized only when CONSUMED.",
 };
 
 export default function SystemInvariants() {
