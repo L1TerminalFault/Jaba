@@ -70,9 +70,9 @@ export default function MaterialStockList({
                   <th className="py-3 px-4">{STRINGS.materialCol}</th>
                   <th className="py-3 px-4 text-right">{STRINGS.stockCol}</th>
 		  {/* <th className="py-3 px-4 text-right">{STRINGS.valuationCol}</th> */}
-                  {showActions && (
+                  {/* showActions && (
                     <th className="py-3 px-4 text-center">{STRINGS.actionsCol}</th>
-                  )}
+                  ) */}
                 </tr>
               </thead>
               <tbody className="divide-y divide-theme-border/10">
@@ -141,7 +141,7 @@ export default function MaterialStockList({
                       </td> */}
 
                       {/* Quick Purchase Action (Visible only to Admin & SuperAdmin) */}
-                      {showActions && (
+                      {/* showActions && (
                         <td className="py-3.5 px-4 text-center">
                           <button
                             type="button"
@@ -153,7 +153,7 @@ export default function MaterialStockList({
                             <span>{STRINGS.buyBtn}</span>
                           </button>
                         </td>
-                      )}
+                      ) */}
                     </motion.tr>
                   );
                 })}
