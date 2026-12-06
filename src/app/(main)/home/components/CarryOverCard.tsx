@@ -1,166 +1,219 @@
 "use client";
 
+import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
-import type { DailyCarryOverDTO } from "@/types";
-import { MdOutlineSync, MdOutlineInventory2, MdOutlineSchedule } from "react-icons/md";
+import type { DailyCarryoverDTO } from "@/types";
+import SectionPopupModal from "./SectionPopupModal";
+import { MdOutlineInventory2, MdOutlineSchedule } from "react-icons/md";
+import { FiMaximize2, FiGrid } from "react-icons/fi";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  // todayTitle: "Today's End-of-Day Product Carryover",
-  todayTitle: "የዛሬ ያልተሸጡ ምርቶች",
-  todayBadge: "Today (10:00 PM – 6:00 AM)",
-  // todaySubtitle:
-  //   "Day ended — showing today's unsold goods rolling into tomorrow's opening balances",
-  todaySubtitle: "Today's End-of-Day Product Carryover",
-  todayEmpty:
-    "No unsold products remaining from today. All produced inventory has cleared.",
-  // yesterdayTitle: "Yesterday's Product Carryover",
-  yesterdayTitle: "የትላንት ያልተሸጡ ምርቶች",
-  yesterdayBadge: "Yesterday's Close",
-  // yesterdaySubtitle:
-  //   "Business day active — showing yesterday's remaining carryover (today's opens at 10:00 PM)",
-  yesterdaySubtitle: "Yesterday's Product Carryover",
-  yesterdayEmpty: "No unsold products carried over from yesterday.",
-  totalValuationLabel: "Total Carried Valuation",
-  productCol: "Product",
-  stockLeftCol: "Remaining",
-  valuationCol: "Value",
+  title: "ያልተሸጡ / የተላለፉ ምርቶች",
+  subtitle: "Daily Carryover Batches by Department",
+  emptyText: "No carryovers registered for this timeframe.",
   unitsLabel: "units",
-  currency: "ETB",
-  recalcBtn: "Recalculate",
   fallbackProductName: "Product",
+  fallbackDeptName: "Department",
+  expandTooltip: "Open larger view",
 };
 
 interface CarryOverCardProps {
-  carryOver?: DailyCarryOverDTO;
-  period: "today" | "yesterday";
-  onRefresh: () => void;
-  isPending?: boolean;
+  carryovers: DailyCarryoverDTO[];
+  departments: Array<{ _id: string; name: string }>;
+}
+
+interface CarryoverPaletteItem {
+  key: string;
+  productName: string;
+  quantity: number;
+  status: DailyCarryoverDTO["status"];
+  expiresAt: Date;
+  totalValue: number;
 }
 
 export default function CarryOverCard({
-  carryOver,
-  period,
-  onRefresh,
-  isPending,
+  carryovers,
+  departments,
 }: CarryOverCardProps) {
-  const items = carryOver?.items || [];
-  const totalValuation = carryOver?.totalValuation || 0;
+  const [popupOpen, setPopupOpen] = useState(false);
 
-  const isTodayWindow = period === "today";
-  const title = isTodayWindow ? STRINGS.todayTitle : STRINGS.yesterdayTitle;
-  const badge = isTodayWindow ? STRINGS.todayBadge : STRINGS.yesterdayBadge;
-  const subtitle = isTodayWindow
-    ? STRINGS.todaySubtitle
-    : STRINGS.yesterdaySubtitle;
-  const emptyText = isTodayWindow ? STRINGS.todayEmpty : STRINGS.yesterdayEmpty;
+  const columns = useMemo(() => {
+    const map = new Map<
+      string,
+      { id: string; name: string; items: CarryoverPaletteItem[] }
+    >();
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.3 }}
-      className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl space-y-4"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-theme-border/30">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <MdOutlineInventory2 className="size-5 text-theme-accent" />
-            <h3 className="text-base font-bold text-theme-text">{title}</h3>
+    for (const d of departments) {
+      map.set(d._id, { id: d._id, name: d.name, items: [] });
+    }
 
-	    {/* <span
-              className={`inline-flex items-center gap-1 text-[10px] font-mono px-2.5 py-0.5 rounded-full border font-semibold ${
-                isTodayWindow
-                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                  : "bg-theme-accent/20 text-theme-accent border-theme-accent/30"
-              }`}
-            >
-              <MdOutlineSchedule className="size-3" />
-              <span>{badge}</span>
-            </span> */}
-          </div>
-          <p className="text-xs text-theme-text/55 mt-1">{subtitle}</p>
+    for (const co of carryovers) {
+      const deptObj =
+        typeof co.department === "object" && co.department !== null
+          ? co.department
+          : null;
+      const deptId = deptObj?._id || String(co.department || "other");
+      const deptName = deptObj?.name || STRINGS.fallbackDeptName;
+      const expiresDate = new Date(co.expiresAt);
+
+      const col = map.get(deptId) || { id: deptId, name: deptName, items: [] };
+
+      co.items.forEach((item, i) => {
+        const prodName =
+          typeof item.product === "object" &&
+          item.product &&
+          "name" in item.product
+            ? item.product.name
+            : STRINGS.fallbackProductName;
+
+        col.items.push({
+          key: `${co._id}-${i}`,
+          productName: prodName,
+          quantity: item.quantityCarried,
+          status: co.status,
+          expiresAt: expiresDate,
+          totalValue: item.quantityCarried * (item.unitPrice || 0),
+        });
+      });
+
+      map.set(deptId, col);
+    }
+
+    return Array.from(map.values()).filter((c) => c.items.length > 0);
+  }, [carryovers, departments]);
+
+  const renderColumns = (inPopup: boolean) => {
+    if (columns.length === 0) {
+      return (
+        <div className="py-8 text-center text-xs text-theme-text/45">
+          {STRINGS.emptyText}
         </div>
+      );
+    }
 
-	{/* <div className="flex items-center gap-3">
-          <div className="text-right">
-            <span className="text-[10px] text-theme-text/50 uppercase font-semibold block">
-              {STRINGS.totalValuationLabel}
-            </span>
-            <span className="text-sm font-black text-theme-accent">
-              {STRINGS.currency}{" "}
-              {totalValuation.toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </span>
-          </div> */}
-
-	  {/* <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-theme-border/50 bg-theme-background/60 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors active:scale-95 disabled:opacity-50"
+    return (
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 ${
+          inPopup ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-3"
+        } gap-4 items-start`}
+      >
+        {columns.map((col) => (
+          <div
+            key={col.id}
+            className="rounded-2xl border border-theme-border/35 bg-theme-background/35 p-3.5 space-y-3"
           >
-            <MdOutlineSync
-              className={`size-3.5 ${isPending ? "animate-spin text-theme-accent" : ""}`}
-            />
-            <span>{STRINGS.recalcBtn}</span>
-          </button>
-        </div> */}
-      </div>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-theme-border/25">
+              <div className="flex items-center gap-2 min-w-0">
+                <FiGrid className="size-3.5 text-theme-accent shrink-0" />
+                <span className="text-xs font-bold text-theme-text truncate">
+                  {col.name}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-theme-text/50 shrink-0">
+                {col.items.length}
+              </span>
+            </div>
 
-      {/* Condensed 3-Column Items Table (No Total Footer Row) */}
-      {items.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-theme-border/20 text-theme-text/50 uppercase tracking-wider text-[10px]">
-                <th className="py-2.5 px-3">{STRINGS.productCol}</th>
-                <th className="py-2.5 px-3 text-right">{STRINGS.stockLeftCol}</th>
-		{/* <th className="py-2.5 px-3 text-right">{STRINGS.valuationCol}</th> */}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-theme-border/10">
-              {items.map((item, idx) => {
-                const prodName =
-                  typeof item.product === "object" &&
-                  item.product &&
-                  "name" in item.product
-                    ? item.product.name
-                    : STRINGS.fallbackProductName;
+            <div className="space-y-2.5">
+              {col.items.map((item) => {
+                const statusBadge =
+                  item.status === "ACTIVE"
+                    ? "bg-purple-500/20 text-purple-300 border-purple-500/35"
+                    : item.status === "CONSUMED"
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/35"
+                    : "bg-amber-500/20 text-amber-300 border-amber-500/35";
 
                 return (
-                  <tr
-                    key={idx}
-                    className="hover:bg-theme-text/[0.04] font-medium text-theme-text/85"
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-theme-border/35 bg-theme-background/40 hover:bg-theme-text/[0.04]"
                   >
-                    <td className="py-2.5 px-3 font-semibold text-theme-text">
-                      {prodName}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-theme-text">
-                      {item.quantityRemaining.toLocaleString()} {STRINGS.unitsLabel}
-                    </td>
-		    {/* <td className="py-2.5 px-3 text-right font-mono font-bold text-theme-accent">
-                      {STRINGS.currency}{" "}
-                      {item.valuation.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td> */}
-                  </tr>
+                    <div className="min-w-0">
+                      <span
+                        className={`inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusBadge}`}
+                      >
+                        {item.status}
+                      </span>
+                      <h4 className="text-sm font-bold text-theme-text mt-1 truncate">
+                        {item.productName}
+                      </h4>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-theme-text/50 font-mono mt-0.5">
+                        <MdOutlineSchedule className="size-3" />
+                        {item.expiresAt.toLocaleDateString()}{" "}
+                        {item.expiresAt.toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="text-sm font-black text-theme-text font-mono block">
+                        {item.quantity.toLocaleString()} {STRINGS.unitsLabel}
+                      </span>
+                      {inPopup && (
+                        <span className="text-[10px] text-theme-accent font-mono">
+                          ETB {item.totalValue.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.3 }}
+        className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-theme-border/30">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <MdOutlineInventory2 className="size-5 text-theme-accent" />
+              <h3 className="text-base font-bold text-theme-text">
+                {STRINGS.title}
+              </h3>
+            </div>
+            <p className="text-xs text-theme-text/55 mt-1">
+              {STRINGS.subtitle}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPopupOpen(true)}
+            title={STRINGS.expandTooltip}
+            aria-label={STRINGS.expandTooltip}
+            className="flex size-8 items-center justify-center rounded-xl border border-theme-border/50 bg-theme-background/50 text-theme-text/70 hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors shrink-0"
+          >
+            <FiMaximize2 className="size-3.5" />
+          </button>
         </div>
-      ) : (
-        <div className="py-8 text-center text-xs text-theme-text/45">
-          {emptyText}
-        </div>
-      )}
-    </motion.div>
+
+        {renderColumns(false)}
+      </motion.div>
+
+      <SectionPopupModal
+        isOpen={popupOpen}
+        onClose={() => setPopupOpen(false)}
+        title={STRINGS.title}
+        subtitle={STRINGS.subtitle}
+        icon={<MdOutlineInventory2 className="size-5 text-theme-accent" />}
+      >
+        {renderColumns(true)}
+      </SectionPopupModal>
+    </>
   );
 }
