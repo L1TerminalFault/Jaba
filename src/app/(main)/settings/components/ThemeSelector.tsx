@@ -8,7 +8,7 @@ import { MdOutlinePalette, MdOutlineCheck } from "react-icons/md";
 // ============================================================================
 const STRINGS = {
   themeSectionTitle: "Theme Palettes",
-  themeSectionSubtitle: "Select from curated ambient themes tailored for operations management",
+  themeSectionSubtitle: "Select from curated ambient themes", // tailored for operations management",
 };
 
 export default function ThemeSelector() {
