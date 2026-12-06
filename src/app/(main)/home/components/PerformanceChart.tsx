@@ -16,12 +16,9 @@ import type { DashboardSummaryDTO } from "@/types";
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  // chartTitle: "7-Day Financial Performance & Trends",
-  chartTitle: "ሳምንታዊ አፈጻጸም",
-  // chartSubtitle: "Daily comparison of revenue, material production costs, and net profit",
-  chartSubtitle: "7-Day Financial Performance & Trends",
-  chartRevenue: "ገቢ (Revenue)",
-  chartCost: "ወጪ (Material Cost)",
+  chartTitle: "የጊዜ ገደብ አፈጻጸም",
+  chartRevenue: "ገቢ (Realized Value)",
+  chartCost: "ወጪ (Material COGS)",
   chartNet: "ትርፍ (Net Profit)",
   currency: "ETB",
 };
@@ -32,6 +29,15 @@ interface PerformanceChartProps {
 
 export default function PerformanceChart({ data }: PerformanceChartProps) {
   const chartData = data.dailyChart || [];
+  const tf = data.timeframe;
+  const subtitle =
+    tf.viewMode === "daily"
+      ? `Today's Hourly Financial Trends (${tf.startDate})`
+      : tf.viewMode === "weekly"
+      ? `7-Day Financial Performance (${tf.startDate} – ${tf.endDate})`
+      : tf.viewMode === "monthly"
+      ? `30-Day Financial Performance (${tf.startDate} – ${tf.endDate})`
+      : `Custom Range Performance (${tf.startDate} – ${tf.endDate})`;
 
   return (
     <motion.div
@@ -45,13 +51,10 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
           <h3 className="text-base font-bold text-theme-text">
             {STRINGS.chartTitle}
           </h3>
-	  <p className="text-xs text-theme-text/50 mt-0.5">
-            {STRINGS.chartSubtitle}
-          </p>
+          <p className="text-xs text-theme-text/50 mt-0.5">{subtitle}</p>
         </div>
 
-        {/* Legend */}
-        <div className="flex items-center gap-4 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
           <div className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
             <span className="text-theme-text/70">{STRINGS.chartRevenue}</span>
@@ -70,7 +73,10 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
       <div className="h-72 w-full">
         {chartData.length > 0 ? (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <AreaChart
+              data={chartData}
+              margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+            >
               <defs>
                 <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.4} />
@@ -80,17 +86,22 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                   <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
                   <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
                 </linearGradient>
-		<linearGradient id="costGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="costGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#fb7185" stopOpacity={0.4} />
                   <stop offset="95%" stopColor="#fb7185" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="rgba(255,255,255,0.08)"
+                vertical={false}
+              />
               <XAxis
                 dataKey="date"
                 stroke="rgba(255,255,255,0.3)"
                 fontSize={11}
                 tickFormatter={(val: string) => {
+                  if (val.includes(":")) return val;
                   try {
                     const parts = val.split("-");
                     return `${parts[1]}/${parts[2]}`;
@@ -102,7 +113,9 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
               <YAxis
                 stroke="rgba(255,255,255,0.3)"
                 fontSize={11}
-                tickFormatter={(val: number) => (val >= 1000 ? `${(val / 1000).toFixed(0)}k` : `${val}`)}
+                tickFormatter={(val: number) =>
+                  val >= 1000 ? `${(val / 1000).toFixed(0)}k` : `${val}`
+                }
               />
               <Tooltip
                 contentStyle={{
@@ -135,7 +148,7 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                 fillOpacity={1}
                 fill="url(#profitGrad)"
               />
-	      <Area
+              <Area
                 type="monotone"
                 dataKey="cost"
                 name={STRINGS.chartCost}
@@ -148,7 +161,7 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
           </ResponsiveContainer>
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-theme-text/40">
-            No transaction data recorded for this week.
+            No transaction data recorded for this timeframe.
           </div>
         )}
       </div>
