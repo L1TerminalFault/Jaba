@@ -21,7 +21,7 @@ export interface ISystemLogDocument extends ISystemLog, Document {
 
 const SystemLogSchema = new Schema<ISystemLogDocument>(
   {
-    timestamp: { type: Date, default: Date.now, index: true },
+    timestamp: { type: Date, default: Date.now },
     level: {
       type: String,
       enum: ["INFO", "WARN", "ERROR", "DEBUG"],
@@ -36,17 +36,11 @@ const SystemLogSchema = new Schema<ISystemLogDocument>(
     error: { type: Schema.Types.Mixed },
     signedBy: { type: String, default: "system" },
   },
-  {
-    timestamps: true,
-    capped: {
-      size: 5242880,
-      max: 500,
-    },
-  }
+  { timestamps: true, }
 );
 
 // Compound index for fast timeline queries
-SystemLogSchema.index({ timestamp: -1, level: 1 });
+SystemLogSchema.index({ level: 1, timestamp: -1 });
 SystemLogSchema.index({ timestamp: 1 }, { expireAfterSeconds: 86400 }); // 24 hours
 
 export const SystemLog: Model<ISystemLogDocument> =
