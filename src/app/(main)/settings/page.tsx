@@ -10,7 +10,7 @@ import RoleStatusCard from "./components/RoleStatusCard";
 // ============================================================================
 const STRINGS = {
   pageTitle: "System & Theme Preferences",
-  pageSubtitle: "Customize interface theme palettes, visual accents, and inspect system invariants",
+  pageSubtitle: "Customize interface theme palettes, visual accents, and view role",
 };
 
 export default function SettingsPage() {
