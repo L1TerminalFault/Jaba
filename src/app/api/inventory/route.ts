@@ -1,22 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getRawMaterialStock,
-  getProductStock,
+  /// Deprecated
+  // getProductStock,
+  listFloorStocks,
   listAllStocks,
 } from "@/db/methods";
 import { logger } from "@/lib/logger";
 
-/**
- * GET /api/inventory
- * Query parameters:
- *  - rawMaterialId: string (optional)
- *  - productId: string (optional)
- * If no query param is provided, returns all live stocks.
- */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const rawMaterialId = searchParams.get("rawMaterialId");
-  const productId = searchParams.get("productId");
+  const departmentId = searchParams.get("departmentId");
+  /// Deprecated
+  // const productId = searchParams.get("productId");
 
   try {
     if (rawMaterialId) {
@@ -24,21 +21,17 @@ export async function GET(req: NextRequest) {
         "API:INVENTORY",
         `GET /api/inventory?rawMaterialId=${rawMaterialId}`,
         { rawMaterialId },
-        async () => {
-          return await getRawMaterialStock(rawMaterialId);
-        }
+        async () => getRawMaterialStock(rawMaterialId),
       );
       return NextResponse.json({ success: true, data });
     }
 
-    if (productId) {
+    if (departmentId) {
       const data = await logger.track(
         "API:INVENTORY",
-        `GET /api/inventory?productId=${productId}`,
-        { productId },
-        async () => {
-          return await getProductStock(productId);
-        }
+        `GET /api/inventory?departmentId=${departmentId}`,
+        { departmentId },
+        async () => listFloorStocks(departmentId),
       );
       return NextResponse.json({ success: true, data });
     }
@@ -47,17 +40,17 @@ export async function GET(req: NextRequest) {
       "API:INVENTORY",
       "GET /api/inventory (all stocks)",
       {},
-      async () => {
-        return await listAllStocks();
-      }
+      async () => listAllStocks(),
     );
     return NextResponse.json({ success: true, data });
   } catch (error: unknown) {
     const message =
-      error instanceof Error ? error.message : "Failed to fetch inventory stock.";
+      error instanceof Error
+        ? error.message
+        : "Failed to fetch inventory stock.";
     return NextResponse.json(
       { success: false, error: message },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
