@@ -3382,23 +3382,19 @@ export async function getTransactionsFeed(params?: {
 // 11. MONTHLY SUMMARY REPORT GENERATION & PERSISTENCE
 // ============================================================================
 
-export async function generateMonthlySummaryReport(input: {
-  year: number;
-  month: number;
-}): Promise<MonthlySummaryReportDTO[]> {
+export async function generateMonthlySummaryReport(): Promise<
+  MonthlySummaryReportDTO[]
+> {
   await dbConnect();
   await autoExpireOverdueCarryovers();
 
-  const { year, month } = input;
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
-    throw new ValidationError("Valid year is required.");
-  }
-  if (!Number.isInteger(month) || month < 1 || month > 12) {
-    throw new ValidationError("Month must be between 1 and 12.");
-  }
+  const endOfPeriod = new Date();
+  const startOfPeriod = new Date(endOfPeriod);
+  startOfPeriod.setDate(endOfPeriod.getDate() - 30);
+  startOfPeriod.setHours(0, 0, 0, 0);
 
-  const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+  const year = endOfPeriod.getFullYear();
+  const month = endOfPeriod.getMonth() + 1;
 
   const [
     departments,
@@ -3412,33 +3408,33 @@ export async function generateMonthlySummaryReport(input: {
     Department.find().lean(),
     RawMaterialTransaction.find({
       status: "COMPLETED",
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+      createdAt: { $gte: startOfPeriod, $lte: endOfPeriod },
     }).lean(),
     MaterialDispatch.find({
       status: "COMPLETED",
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+      createdAt: { $gte: startOfPeriod, $lte: endOfPeriod },
     }).lean(),
     ProductionEntry.find({
       status: "COMPLETED",
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+      createdAt: { $gte: startOfPeriod, $lte: endOfPeriod },
     }).lean(),
     DailyCarryover.find({
       status: { $ne: "VOIDED" },
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+      createdAt: { $gte: startOfPeriod, $lte: endOfPeriod },
     }).lean(),
     DailyCarryover.find({
       status: "CONSUMED",
       $or: [
-        { consumedAt: { $gte: startOfMonth, $lte: endOfMonth } },
+        { consumedAt: { $gte: startOfPeriod, $lte: endOfPeriod } },
         {
           consumedAt: null,
-          updatedAt: { $gte: startOfMonth, $lte: endOfMonth },
+          updatedAt: { $gte: startOfPeriod, $lte: endOfPeriod },
         },
       ],
     }).lean(),
     DailyCarryover.find({
       status: "VOIDED",
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth },
+      createdAt: { $gte: startOfPeriod, $lte: endOfPeriod },
     }).lean(),
   ]);
 
@@ -3652,4 +3648,40 @@ export async function listMonthlySummaryReports(params?: {
     .lean();
 
   return docs.map((d) => toPlainObject<MonthlySummaryReportDTO>(d));
+}
+
+export async function resetOperationalDataForNewMonth(): Promise<{
+  deletedPurchases: number;
+  deletedDispatches: number;
+  deletedProductions: number;
+  deletedCarryovers: number;
+  clearedFloorStocks: number;
+  resetWarehouseStocks: number;
+}> {
+  return await withTransaction(async (session) => {
+    const [
+      purchasesRes,
+      dispatchesRes,
+      productionsRes,
+      carryoversRes,
+      floorStockRes,
+      warehouseStockRes,
+    ] = await Promise.all([
+      RawMaterialTransaction.deleteMany({}, { session }),
+      MaterialDispatch.deleteMany({}, { session }),
+      ProductionEntry.deleteMany({}, { session }),
+      DailyCarryover.deleteMany({}, { session }),
+      ProductionFloorStock.deleteMany({}, { session }),
+      RawMaterialStock.updateMany({}, { $set: { quantity: 0 } }, { session }),
+    ]);
+
+    return {
+      deletedPurchases: purchasesRes.deletedCount ?? 0,
+      deletedDispatches: dispatchesRes.deletedCount ?? 0,
+      deletedProductions: productionsRes.deletedCount ?? 0,
+      deletedCarryovers: carryoversRes.deletedCount ?? 0,
+      clearedFloorStocks: floorStockRes.deletedCount ?? 0,
+      resetWarehouseStocks: warehouseStockRes.modifiedCount ?? 0,
+    };
+  });
 }
