@@ -2,18 +2,29 @@
 
 import { useEffect, useState, Suspense, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { listOutputProductsAction, listRawMaterialsAction } from "@/actions";
+import {
+  listOutputProductsAction,
+  listRawMaterialsAction,
+  listDepartmentsAction,
+  listFloorStocksAction,
+} from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
-import type { OutputProductDTO, RawMaterialDTO } from "@/types";
-import InventoryHeader from "./components/InventoryHeader";
-import ProductStockList from "./components/ProductStockList";
+import type {
+  OutputProductDTO,
+  RawMaterialDTO,
+  DepartmentDTO,
+  ProductionFloorStockDTO,
+} from "@/types";
+import InventoryHeader, {
+  type InventoryTab,
+} from "./components/InventoryHeader";
 import MaterialStockList from "./components/MaterialStockList";
+import DepartmentFloorStockList from "./components/DepartmentFloorStockList";
 import QuickPurchaseModal from "./components/QuickPurchaseModal";
-import QuickSaleModal from "./components/QuickSaleModal";
-import QuickProductionModal from "./components/QuickProductionModal";
 import BatchPurchaseModal from "./components/BatchPurchaseModal";
+import BatchTransferModal from "./components/BatchTransferModal";
 import BatchProductionModal from "./components/BatchProductionModal";
-import BatchSaleModal from "./components/BatchSaleModal";
+import LogCarryoverModal from "./components/LogCarryoverModal";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
@@ -29,66 +40,61 @@ function InventoryContent() {
   const searchParams = useSearchParams();
   const { permissions, isLoading: rbacLoading } = usePermissions();
 
-  const initialTab = (searchParams.get("tab") as "products" | "materials") || "products";
-  const [activeTab, setActiveTab] = useState<"products" | "materials">(initialTab);
+  const paramTab = searchParams.get("tab") as InventoryTab | null;
+  const initialTab: InventoryTab =
+    paramTab === "departments" || paramTab === "warehouse"
+      ? paramTab
+      : "warehouse";
+
+  const [activeTab, setActiveTab] = useState<InventoryTab>(initialTab);
 
   const [products, setProducts] = useState<OutputProductDTO[]>([]);
   const [materials, setMaterials] = useState<RawMaterialDTO[]>([]);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
+  const [floorStocks, setFloorStocks] = useState<ProductionFloorStockDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Quick Action Modal states
-  const [saleProduct, setSaleProduct] = useState<OutputProductDTO | null>(null);
-  const [produceProduct, setProduceProduct] = useState<OutputProductDTO | null>(null);
-  const [purchaseMaterial, setPurchaseMaterial] = useState<RawMaterialDTO | null>(null);
+  const [purchaseMaterial, setPurchaseMaterial] =
+    useState<RawMaterialDTO | null>(null);
 
-  // Batch Modal states
   const [showBatchPurchase, setShowBatchPurchase] = useState(false);
+  const [showBatchTransfer, setShowBatchTransfer] = useState(false);
   const [showBatchProduction, setShowBatchProduction] = useState(false);
-  const [showBatchSale, setShowBatchSale] = useState(false);
-
-  const effectiveTab =
-    !permissions.canViewRawMaterials && activeTab === "materials"
-      ? "products"
-      : activeTab;
+  const [showLogCarryover, setShowLogCarryover] = useState(false);
 
   const fetchData = useCallback(async () => {
     if (rbacLoading || !permissions.canViewInventory) return;
 
     setLoading(true);
-    const prodPromise = listOutputProductsAction({ limit: 100 });
-    const matPromise = permissions.canViewRawMaterials
-      ? listRawMaterialsAction({ limit: 100 })
-      : Promise.resolve(null);
-
-    const [prodRes, matRes] = await Promise.all([prodPromise, matPromise]);
+    const [prodRes, matRes, deptRes, floorRes] = await Promise.all([
+      listOutputProductsAction({ limit: 100 }),
+      listRawMaterialsAction({ limit: 100 }),
+      listDepartmentsAction({ limit: 100 }),
+      listFloorStocksAction(),
+    ]);
 
     if (prodRes.success && prodRes.data) {
       setProducts(prodRes.data.items);
     }
-    if (matRes && matRes.success && matRes.data) {
+    if (matRes.success && matRes.data) {
       setMaterials(matRes.data.items);
     }
+    if (deptRes.success && deptRes.data) {
+      setDepartments(deptRes.data.items);
+    }
+    if (floorRes.success && floorRes.data) {
+      setFloorStocks(floorRes.data);
+    }
     setLoading(false);
-  }, [rbacLoading, permissions.canViewInventory, permissions.canViewRawMaterials]);
+  }, [rbacLoading, permissions.canViewInventory]);
 
   useEffect(() => {
     if (rbacLoading) return;
 
     if (!permissions.canViewInventory) {
       router.replace("/settings");
-      return;
     }
-
-    if (!permissions.canViewRawMaterials && activeTab === "materials") {
-      setActiveTab("products");
-    }
-  }, [
-    rbacLoading,
-    permissions.canViewInventory,
-    permissions.canViewRawMaterials,
-    activeTab,
-    router,
-  ]);
+  }, [rbacLoading, permissions.canViewInventory, router]);
 
   useEffect(() => {
     fetchData();
@@ -105,43 +111,36 @@ function InventoryContent() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Inventory Header with Batch Actions and Tabs */}
       <InventoryHeader
-        activeTab={effectiveTab}
-        onTabChange={(tab) => {
-          if (tab === "materials" && !permissions.canViewRawMaterials) return;
-          setActiveTab(tab);
-        }}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
         onOpenBatchPurchase={() => setShowBatchPurchase(true)}
+        onOpenBatchTransfer={() => setShowBatchTransfer(true)}
         onOpenBatchProduction={() => setShowBatchProduction(true)}
-        onOpenBatchSale={() => setShowBatchSale(true)}
+        onOpenLogCarryover={() => setShowLogCarryover(true)}
       />
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <div className="size-8 rounded-full border-2 border-theme-accent border-t-transparent animate-spin mb-3" />
-          <p className="text-xs text-theme-text/60">{STRINGS.loadingInventory}</p>
+          <p className="text-xs text-theme-text/60">
+            {STRINGS.loadingInventory}
+          </p>
         </div>
-      ) : effectiveTab === "products" ? (
-        <ProductStockList
-          products={products}
-          onRecordSale={(prod) => {
-            if (permissions.canSell) setSaleProduct(prod);
-          }}
-          onRecordProduction={(prod) => {
-            if (permissions.canProduce) setProduceProduct(prod);
-          }}
-        />
-      ) : (
+      ) : activeTab === "warehouse" ? (
         <MaterialStockList
           materials={materials}
           onRecordPurchase={(mat) => {
             if (permissions.canPurchaseRawMaterials) setPurchaseMaterial(mat);
           }}
         />
+      ) : (
+        <DepartmentFloorStockList
+          floorStocks={floorStocks}
+          departments={departments}
+        />
       )}
 
-      {/* Quick Modals */}
       {permissions.canPurchaseRawMaterials && (
         <>
           <QuickPurchaseModal
@@ -157,35 +156,36 @@ function InventoryContent() {
           />
         </>
       )}
-      {permissions.canSell && (
-        <>
-          <QuickSaleModal
-            product={saleProduct}
-            onClose={() => setSaleProduct(null)}
-            onSuccess={fetchData}
-          />
-          <BatchSaleModal
-            isOpen={showBatchSale}
-            products={products}
-            onClose={() => setShowBatchSale(false)}
-            onSuccess={fetchData}
-          />
-        </>
+
+      {permissions.canDispatchMaterials && (
+        <BatchTransferModal
+          isOpen={showBatchTransfer}
+          departments={departments}
+          materials={materials}
+          onClose={() => setShowBatchTransfer(false)}
+          onSuccess={fetchData}
+        />
       )}
+
       {permissions.canProduce && (
-        <>
-          <QuickProductionModal
-            product={produceProduct}
-            onClose={() => setProduceProduct(null)}
-            onSuccess={fetchData}
-          />
-          <BatchProductionModal
-            isOpen={showBatchProduction}
-            products={products}
-            onClose={() => setShowBatchProduction(false)}
-            onSuccess={fetchData}
-          />
-        </>
+        <BatchProductionModal
+          isOpen={showBatchProduction}
+          departments={departments}
+          products={products}
+          floorStocks={floorStocks}
+          onClose={() => setShowBatchProduction(false)}
+          onSuccess={fetchData}
+        />
+      )}
+
+      {permissions.canManageCarryover && (
+        <LogCarryoverModal
+          isOpen={showLogCarryover}
+          departments={departments}
+          products={products}
+          onClose={() => setShowLogCarryover(false)}
+          onSuccess={fetchData}
+        />
       )}
     </div>
   );
