@@ -10,22 +10,29 @@ import { FiShield, FiUserCheck, FiAlertCircle } from "react-icons/fi";
 const STRINGS = {
   sectionTitle: "Account & Role Access",
   sectionSubtitle: "Role permissions and environment configuration",
-  signedOutText: "Sign in using the top bar to activate role-based inventory and operations access.",
+  signedOutText:
+    "Sign in using the top bar to activate role-based inventory and operations access.",
   userIdLabel: "User ID:",
   assignedRoleLabel: "Active Role:",
   noRoleBadge: "No Role Assigned",
-  noRoleHint: "Assign publicMetadata.role in Clerk Dashboard (admin, sale, producer, staff) or configure SUPER_ADMIN_CLERK_ID in .env.",
+  noRoleHint:
+    "Assign publicMetadata.role in Clerk Dashboard (admin, storekeeper, producer, staff) or configure SUPER_ADMIN_CLERK_ID in .env.",
   roleDescriptions: {
-    super_admin: "SuperAdmin — Full system access across all dashboards, inventory, catalogue, sales, production, purchases, reports, and system logs.",
-    admin: "Admin — Full dashboard, inventory, catalogue, activity reports, and raw material purchasing; system logs, sales, and production actions are hidden.",
-    sale: "Sale — Customer sales operations only; limited to Inventory (Products) and Settings.",
-    producer: "Producer / Chef — Product manufacturing batches and stock view; limited to Inventory and Settings without catalogue or sales.",
-    staff: "Staff — Combined Sale & Producer access; limited to Inventory and Settings without catalogue.",
+    super_admin:
+      "SuperAdmin — Full system access across dashboard, inventory, catalogue, departments, all transactions, monthly reports, and system logs.",
+    admin:
+      "Admin — Full dashboard, central warehouse purchasing, catalogue & department management, monthly reports, and own purchase transactions.",
+    storekeeper:
+      "Storekeeper — Transfers raw materials from Central Warehouse to departments; manages own transfer transactions.",
+    producer:
+      "Producer / Chef — Records department production batches and daily carryovers; manages own production & carryover transactions.",
+    staff:
+      "Staff — Combined Storekeeper & Producer access across Inventory, Carryover, and own Transactions.",
   } satisfies Record<UserRole, string>,
   roleTitles: {
     super_admin: "SuperAdmin",
     admin: "Admin",
-    sale: "Sale",
+    storekeeper: "Storekeeper",
     producer: "Producer / Chef",
     staff: "Staff",
   } satisfies Record<UserRole, string>,
@@ -56,19 +63,19 @@ export default function RoleStatusCard() {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
+            <div className="flex flex-row items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
               <span className="text-theme-text/60 font-semibold">
                 {STRINGS.assignedRoleLabel}
               </span>
               {isLoading ? (
                 <span className="text-theme-text/50 font-mono">...</span>
               ) : role ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent //border border-theme-accent/40 font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-theme-accent/20 text-theme-accent font-bold">
                   <FiUserCheck className="size-3.5" />
                   {STRINGS.roleTitles[role]}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 //border border-rose-500/30 font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 font-bold">
                   <FiAlertCircle className="size-3.5" />
                   {STRINGS.noRoleBadge}
                 </span>
@@ -76,7 +83,7 @@ export default function RoleStatusCard() {
             </div>
 
             {userId && (
-              <div className="flex //flex-col //sm: flex-row //sm: items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
+              <div className="flex flex-row items-center justify-between p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 gap-1">
                 <span className="text-theme-text/60 font-semibold">
                   {STRINGS.userIdLabel}
                 </span>
@@ -85,10 +92,6 @@ export default function RoleStatusCard() {
                 </span>
               </div>
             )}
-
-	    {/* <p className="p-3 rounded-xl bg-theme-background/40 border border-theme-border/30 text-theme-text/75 leading-relaxed">
-              {role ? STRINGS.roleDescriptions[role] : STRINGS.noRoleHint}
-            </p> */}
           </div>
         )}
       </div>
