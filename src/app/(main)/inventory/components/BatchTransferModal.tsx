@@ -318,7 +318,7 @@ export default function BatchTransferModal({
                     type="button"
                     onClick={handleAddDepartmentBlock}
                     disabled={allocations.length >= activeDepartments.length}
-		    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-emerald-400/35 bg-emerald-200 text-emerald-400 text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+		    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-emerald-400/35 bg-emerald-400/25 text-emerald-400 text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <FiPlus className="size-3.5" />
                     <span>{STRINGS.addDepartmentBtn}</span>
