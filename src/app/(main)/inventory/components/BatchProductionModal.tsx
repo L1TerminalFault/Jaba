@@ -2,73 +2,141 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { OutputProductDTO, RawMaterialUnit } from "@/types";
+import type {
+  DepartmentDTO,
+  OutputProductDTO,
+  ProductionFloorStockDTO,
+  RawMaterialUnit,
+} from "@/types";
 import { createProductionEntryAction } from "@/actions";
 import { formatWithAutoUnit } from "@/lib/units";
-import { FiPlus, FiTrash2, FiX } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiX, FiPlay } from "react-icons/fi";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  modalTitle: "Batch Manufacturing Run",
-  modalSubtitle: "Produce multiple output products in one atomic batch",
-  addRowBtn: "Add Product",
+  modalTitle: "የተመረተ ምርት መዝገብ (Manufacturing Run)",
+  modalSubtitle:
+    "Pick a department to produce products from its floor stock",
+  departmentLabel: "ክፍል (Department)",
+  addRowBtn: "የምርት መጨመሪያ (Add Product)",
   productLabel: "Output Product",
-  qtyLabel: "Units to Produce",
-  ingredientsSummaryLabel: "Total Raw Materials Required",
-  notesLabel: "Batch / Operator Notes (Optional)",
+  qtyProducedLabel: "የተመረተ ብዛት (Produced)",
+  qtyFailedLabel: "የባከነ ምርት ብዛት (Failed)",
+  ingredientsSummaryLabel: "Department Floor Materials Required vs Available",
+  notesLabel: "ተጨማሪ ማስታወሻ (Operator Notes) (Optional)",
   notesPlaceholder: "e.g., Afternoon multi-product batch",
-  submitBtn: "Run Batch Production",
+  submitBtn: "መመዝገቢያ (Run Production)",
   submitting: "Processing Batch...",
   cancelBtn: "Cancel",
-  noProductsText: "No active products available for production.",
-  invalidQtyError: "All batch quantities must be at least 1 unit.",
+  noSetupText:
+    "No active departments or products available for production.",
+  invalidQtyError:
+    "Each product row must have at least 1 produced or failed unit.",
   failedError: "Failed to record batch production.",
 };
 
 interface ProductionRow {
   productId: string;
-  qty: string;
+  qtyProduced: string;
+  qtyFailed: string;
 }
 
 interface BatchProductionModalProps {
   isOpen: boolean;
+  departments: DepartmentDTO[];
   products: OutputProductDTO[];
+  floorStocks: ProductionFloorStockDTO[];
   onClose: () => void;
   onSuccess: () => void;
 }
 
 export default function BatchProductionModal({
   isOpen,
+  departments,
   products,
+  floorStocks,
   onClose,
   onSuccess,
 }: BatchProductionModalProps) {
+  const activeDepartments = departments.filter((d) => d.isActive);
   const activeProducts = products.filter((p) => p.isActive);
+
+  const [departmentId, setDepartmentId] = useState("");
   const [rows, setRows] = useState<ProductionRow[]>([]);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const departmentProducts = useMemo(() => {
+    const dept = activeDepartments.find((d) => d._id === departmentId);
+    if (!dept || !dept.products || dept.products.length === 0) {
+      return activeProducts;
+    }
+    const allowedIds = new Set(
+      dept.products.map((p) =>
+        typeof p === "object" && p !== null ? p._id : String(p),
+      ),
+    );
+    const filtered = activeProducts.filter((p) => allowedIds.has(p._id));
+    return filtered.length > 0 ? filtered : activeProducts;
+  }, [activeDepartments, activeProducts, departmentId]);
+
   useEffect(() => {
     if (isOpen) {
       setError(null);
       setNotes("");
+      const firstDept = activeDepartments[0]?._id || "";
+      setDepartmentId(firstDept);
+      const firstDeptObj = activeDepartments[0];
+      const deptProdIds = new Set(
+        (firstDeptObj?.products || []).map((p) =>
+          typeof p === "object" && p !== null ? p._id : String(p),
+        ),
+      );
+      const candidates =
+        deptProdIds.size > 0
+          ? activeProducts.filter((p) => deptProdIds.has(p._id))
+          : activeProducts;
+      const initialList = candidates.length > 0 ? candidates : activeProducts;
       setRows(
-        activeProducts.length > 0
-          ? [{ productId: activeProducts[0]._id, qty: "10" }]
-          : []
+        initialList.length > 0
+          ? [{ productId: initialList[0]._id, qtyProduced: "10", qtyFailed: "0" }]
+          : [],
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const handleDepartmentChange = (newDeptId: string) => {
+    setDepartmentId(newDeptId);
+    const dept = activeDepartments.find((d) => d._id === newDeptId);
+    const deptProdIds = new Set(
+      (dept?.products || []).map((p) =>
+        typeof p === "object" && p !== null ? p._id : String(p),
+      ),
+    );
+    const candidates =
+      deptProdIds.size > 0
+        ? activeProducts.filter((p) => deptProdIds.has(p._id))
+        : activeProducts;
+    const list = candidates.length > 0 ? candidates : activeProducts;
+    setRows(
+      list.length > 0
+        ? [{ productId: list[0]._id, qtyProduced: "10", qtyFailed: "0" }]
+        : [],
+    );
+  };
+
   const handleAddRow = () => {
     const usedIds = new Set(rows.map((r) => r.productId));
-    const nextProd = activeProducts.find((p) => !usedIds.has(p._id));
+    const nextProd = departmentProducts.find((p) => !usedIds.has(p._id));
     if (!nextProd) return;
-    setRows((prev) => [...prev, { productId: nextProd._id, qty: "10" }]);
+    setRows((prev) => [
+      ...prev,
+      { productId: nextProd._id, qtyProduced: "10", qtyFailed: "0" },
+    ]);
   };
 
   const handleRemoveRow = (index: number) => {
@@ -78,8 +146,8 @@ export default function BatchProductionModal({
 
   const handleRowChange = (
     index: number,
-    field: "productId" | "qty",
-    value: string
+    field: "productId" | "qtyProduced" | "qtyFailed",
+    value: string,
   ) => {
     setRows((prev) => {
       const next = [...prev];
@@ -88,16 +156,42 @@ export default function BatchProductionModal({
     });
   };
 
+  // Floor stock map for selected department: rawMaterialId -> quantity
+  const deptFloorStockMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const fs of floorStocks) {
+      const dId =
+        typeof fs.department === "object" && fs.department !== null
+          ? fs.department._id
+          : String(fs.department);
+      if (dId !== departmentId) continue;
+      const mId =
+        typeof fs.rawMaterial === "object" && fs.rawMaterial !== null
+          ? fs.rawMaterial._id
+          : String(fs.rawMaterial);
+      map.set(mId, fs.quantity);
+    }
+    return map;
+  }, [floorStocks, departmentId]);
+
   const aggregatedMaterials = useMemo(() => {
     const map = new Map<
       string,
-      { name: string; unit: RawMaterialUnit; totalQty: number }
+      {
+        matId: string;
+        name: string;
+        unit: RawMaterialUnit;
+        totalQty: number;
+        availableQty: number;
+      }
     >();
 
     for (const row of rows) {
       const prod = activeProducts.find((p) => p._id === row.productId);
-      const q = parseInt(row.qty, 10) || 0;
-      if (!prod || q <= 0) continue;
+      const qProd = Math.max(0, parseInt(row.qtyProduced, 10) || 0);
+      const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
+      const totalUnits = qProd + qFail;
+      if (!prod || totalUnits <= 0) continue;
 
       for (const ing of prod.recipe || []) {
         const matObj = ing.rawMaterial as
@@ -114,31 +208,42 @@ export default function BatchProductionModal({
         const unit: RawMaterialUnit =
           typeof matObj === "object" && matObj?.unit ? matObj.unit : "g";
 
-        const prev = map.get(matId) || { name, unit, totalQty: 0 };
-        prev.totalQty += ing.quantity * q;
+        const prev = map.get(matId) || {
+          matId,
+          name,
+          unit,
+          totalQty: 0,
+          availableQty: deptFloorStockMap.get(matId) || 0,
+        };
+        prev.totalQty += ing.quantity * totalUnits;
         map.set(matId, prev);
       }
     }
 
     return Array.from(map.values());
-  }, [rows, activeProducts]);
+  }, [rows, activeProducts, deptFloorStockMap]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (rows.length === 0) return;
+    if (!departmentId || rows.length === 0) return;
 
-    const payloadProducts: Array<{ product: string; quantityProduced: number }> =
-      [];
+    const payloadProducts: Array<{
+      product: string;
+      quantityProduced: number;
+      quantityFailed: number;
+    }> = [];
 
     for (const row of rows) {
-      const numQty = parseInt(row.qty, 10) || 0;
-      if (numQty <= 0) {
+      const qProd = Math.max(0, parseInt(row.qtyProduced, 10) || 0);
+      const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
+      if (qProd + qFail < 1) {
         setError(STRINGS.invalidQtyError);
         return;
       }
       payloadProducts.push({
         product: row.productId,
-        quantityProduced: numQty,
+        quantityProduced: qProd,
+        quantityFailed: qFail,
       });
     }
 
@@ -146,6 +251,7 @@ export default function BatchProductionModal({
     setError(null);
 
     const res = await createProductionEntryAction({
+      department: departmentId,
       products: payloadProducts,
       note: notes.trim() || undefined,
     });
@@ -167,11 +273,12 @@ export default function BatchProductionModal({
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className="w-full max-w-xl rounded-3xl border border-theme-border/60 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-xl rounded-3xl border border-theme-border/60 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl max-h-[80vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-3 border-b border-theme-border/40">
               <div>
-                <h3 className="text-base font-bold text-theme-text">
+                <h3 className="text-base font-bold text-theme-text flex items-center gap-2">
+                  <FiPlay className="size-4 text-blue-400" />
                   {STRINGS.modalTitle}
                 </h3>
                 <p className="text-xs text-theme-text/55 mt-0.5">
@@ -187,9 +294,9 @@ export default function BatchProductionModal({
               </button>
             </div>
 
-            {activeProducts.length === 0 ? (
+            {activeDepartments.length === 0 || activeProducts.length === 0 ? (
               <div className="py-10 text-center text-xs text-theme-text/55">
-                {STRINGS.noProductsText}
+                {STRINGS.noSetupText}
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="mt-4 space-y-4">
@@ -199,6 +306,27 @@ export default function BatchProductionModal({
                   </div>
                 )}
 
+                <div>
+                  <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
+                    {STRINGS.departmentLabel}
+                  </label>
+                  <select
+                    value={departmentId}
+                    onChange={(e) => handleDepartmentChange(e.target.value)}
+                    className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs font-semibold text-theme-text focus:border-theme-accent focus:outline-none"
+                  >
+                    {activeDepartments.map((d) => (
+                      <option
+                        key={d._id}
+                        value={d._id}
+                        className="bg-gray-900 text-white"
+                      >
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-theme-text">
                     {STRINGS.productLabel} ({rows.length})
@@ -206,8 +334,8 @@ export default function BatchProductionModal({
                   <button
                     type="button"
                     onClick={handleAddRow}
-                    disabled={rows.length >= activeProducts.length}
-                    className="flex items-center gap-1 text-xs font-semibold text-theme-accent hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                    disabled={rows.length >= departmentProducts.length}
+		    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-theme-accent/35 bg-theme-accent/25 text-theme-accent text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <FiPlus className="size-3.5" />
                     <span>{STRINGS.addRowBtn}</span>
@@ -217,84 +345,136 @@ export default function BatchProductionModal({
                 <div className="space-y-2">
                   {rows.map((row, idx) => {
                     const otherSelectedIds = new Set(
-                      rows.filter((_, i) => i !== idx).map((r) => r.productId)
+                      rows.filter((_, i) => i !== idx).map((r) => r.productId),
                     );
-                    const availableProducts = activeProducts.filter(
+                    const availableOptions = departmentProducts.filter(
                       (p) =>
-                        p._id === row.productId || !otherSelectedIds.has(p._id)
+                        p._id === row.productId || !otherSelectedIds.has(p._id),
                     );
 
                     return (
                       <div
                         key={idx}
-                        className="flex items-center gap-2 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
                       >
-                        <select
-                          value={row.productId}
-                          onChange={(e) =>
-                            handleRowChange(idx, "productId", e.target.value)
-                          }
-                          className="flex-1 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                        >
-                          {availableProducts.map((p) => (
-                            <option
-                              key={p._id}
-                              value={p._id}
-                              className="bg-gray-900 text-white"
-                            >
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="sm:col-span-6">
+                          <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                            {STRINGS.productLabel}
+                          </label>
+                          <select
+                            value={row.productId}
+                            onChange={(e) =>
+                              handleRowChange(idx, "productId", e.target.value)
+                            }
+                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                          >
+                            {availableOptions.map((p) => (
+                              <option
+                                key={p._id}
+                                value={p._id}
+                                className="bg-gray-900 text-white"
+                              >
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={row.qty}
-                          onChange={(e) =>
-                            handleRowChange(idx, "qty", e.target.value)
-                          }
-                          placeholder={STRINGS.qtyLabel}
-                          className="w-28 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                        />
+                        <div className="sm:col-span-2">
+                          <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                            {STRINGS.qtyProducedLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            required
+                            value={row.qtyProduced}
+                            onChange={(e) =>
+                              handleRowChange(
+                                idx,
+                                "qtyProduced",
+                                e.target.value,
+                              )
+                            }
+                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                          />
+                        </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRow(idx)}
-                          disabled={rows.length <= 1}
-                          className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <FiTrash2 className="size-4" />
-                        </button>
+                        <div className="sm:col-span-3">
+                          <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
+                            {STRINGS.qtyFailedLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={row.qtyFailed}
+                            onChange={(e) =>
+                              handleRowChange(idx, "qtyFailed", e.target.value)
+                            }
+                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRow(idx)}
+                            disabled={rows.length <= 1}
+                            className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
+                          >
+                            <FiTrash2 className="size-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Aggregated Raw Material Requirements */}
-                {aggregatedMaterials.length > 0 && (
+                {/* aggregatedMaterials.length > 0 && (
                   <div>
                     <label className="text-[11px] font-semibold text-theme-text/70 block mb-1.5">
                       {STRINGS.ingredientsSummaryLabel}
                     </label>
-                    <div className="max-h-36 overflow-y-auto space-y-1 rounded-2xl border border-theme-border/40 bg-theme-card/40 p-2.5 text-xs">
-                      {aggregatedMaterials.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between py-1 px-2 rounded-lg bg-theme-background/40"
-                        >
-                          <span className="text-theme-text/85">{item.name}</span>
-                          <span className="font-mono font-bold text-theme-accent">
-                            {formatWithAutoUnit(item.totalQty, item.unit)}
-                          </span>
-                        </div>
-                      ))}
+                    <div className="max-h-40 overflow-y-auto space-y-1 rounded-2xl border border-theme-border/40 bg-theme-card/40 p-2.5 text-xs">
+                      {aggregatedMaterials.map((item) => {
+                        const insufficient = item.totalQty > item.availableQty;
+                        return (
+                          <div
+                            key={item.matId}
+                            className={`flex items-center justify-between py-1.5 px-2.5 rounded-lg ${
+                              insufficient
+                                ? "bg-rose-500/15 border border-rose-500/30"
+                                : "bg-theme-background/40"
+                            }`}
+                          >
+                            <span className="text-theme-text/85">
+                              {item.name}
+                            </span>
+                            <span className="font-mono font-bold text-right">
+                              <span
+                                className={
+                                  insufficient
+                                    ? "text-rose-400"
+                                    : "text-theme-accent"
+                                }
+                              >
+                                {formatWithAutoUnit(item.totalQty, item.unit)}
+                              </span>
+                              <span className="text-theme-text/45 text-[10px] ml-2">
+                                /{" "}
+                                {formatWithAutoUnit(
+                                  item.availableQty,
+                                  item.unit,
+                                )}
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                )}
+                ) */}
 
-                {/* Notes */}
                 <div>
                   <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
                     {STRINGS.notesLabel}
@@ -308,7 +488,6 @@ export default function BatchProductionModal({
                   />
                 </div>
 
-                {/* Actions */}
                 <div className="flex items-center gap-2 pt-2">
                   <button
                     type="button"
