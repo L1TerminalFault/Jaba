@@ -3,6 +3,12 @@
 import { motion } from "framer-motion";
 import type { DashboardSummaryDTO, DashboardTimeframeMode } from "@/types";
 import {
+  ETHIOPIAN_MONTHS,
+  getEthiopianDate,
+  getEthiopianMonthDays,
+  ethiopianToGregorianDateString,
+} from "@/lib/ethiopian-date";
+import {
   MdOutlineTrendingUp,
   MdOutlineAttachMoney,
   MdOutlineInventory2,
@@ -33,6 +39,72 @@ interface SummaryCardsProps {
   customStart: string;
   customEnd: string;
   onCustomRangeChange: (start: string, end: string) => void;
+}
+
+function EthiopianDateInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (gregorianDateStr: string) => void;
+}) {
+  const eth = getEthiopianDate(value || undefined);
+  const currentEthYear = getEthiopianDate().year;
+  const yearOptions = Array.from(
+    new Set([
+      currentEthYear - 3,
+      currentEthYear - 2,
+      currentEthYear - 1,
+      currentEthYear,
+      currentEthYear + 1,
+      eth.year,
+    ]),
+  ).sort((a, b) => a - b);
+  const daysInMonth = getEthiopianMonthDays(eth.year, eth.month);
+
+  const handleUpdate = (newY: number, newM: number, newD: number) => {
+    onChange(ethiopianToGregorianDateString(newY, newM, newD));
+  };
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-xl border border-theme-border/50 bg-theme-background/70 px-2 py-1 text-xs font-mono text-theme-text">
+      <select
+        value={eth.month}
+        onChange={(e) => handleUpdate(eth.year, Number(e.target.value), eth.day)}
+        className="bg-transparent text-xs font-sans font-semibold text-theme-text focus:outline-none cursor-pointer"
+      >
+        {ETHIOPIAN_MONTHS.map((m) => (
+          <option key={m.id} value={m.id} className="bg-gray-900 text-white">
+            {m.en}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={eth.day}
+        onChange={(e) => handleUpdate(eth.year, eth.month, Number(e.target.value))}
+        className="bg-transparent text-xs text-theme-text focus:outline-none cursor-pointer"
+      >
+        {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={d} className="bg-gray-900 text-white">
+            {d}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={eth.year}
+        onChange={(e) => handleUpdate(Number(e.target.value), eth.month, eth.day)}
+        className="bg-transparent text-xs text-theme-text focus:outline-none cursor-pointer"
+      >
+        {yearOptions.map((y) => (
+          <option key={y} value={y} className="bg-gray-900 text-white">
+            {y}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 export default function SummaryCards({
@@ -140,12 +212,15 @@ export default function SummaryCards({
             <span className="text-theme-text/60 font-semibold">
               {STRINGS.fromLabel}
             </span>
-            <input
-              type="date"
+            <EthiopianDateInput
               value={customStart}
-              max={customEnd || undefined}
-              onChange={(e) => onCustomRangeChange(e.target.value, customEnd)}
-              className="rounded-xl border border-theme-border/50 bg-theme-background/70 px-3 py-1.5 text-xs font-mono text-theme-text focus:border-theme-accent focus:outline-none"
+              onChange={(nextStart) => {
+                if (customEnd && nextStart > customEnd) {
+                  onCustomRangeChange(nextStart, nextStart);
+                } else {
+                  onCustomRangeChange(nextStart, customEnd);
+                }
+              }}
             />
           </div>
 
@@ -153,12 +228,15 @@ export default function SummaryCards({
             <span className="text-theme-text/60 font-semibold">
               {STRINGS.toLabel}
             </span>
-            <input
-              type="date"
+            <EthiopianDateInput
               value={customEnd}
-              min={customStart || undefined}
-              onChange={(e) => onCustomRangeChange(customStart, e.target.value)}
-              className="rounded-xl border border-theme-border/50 bg-theme-background/70 px-3 py-1.5 text-xs font-mono text-theme-text focus:border-theme-accent focus:outline-none"
+              onChange={(nextEnd) => {
+                if (customStart && nextEnd < customStart) {
+                  onCustomRangeChange(nextEnd, nextEnd);
+                } else {
+                  onCustomRangeChange(customStart, nextEnd);
+                }
+              }}
             />
           </div>
         </div>
