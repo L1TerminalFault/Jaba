@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { SystemLogDTO } from "@/db/log-methods";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
@@ -91,7 +92,7 @@ export default function LogDetailsModal({ log, onClose }: LogDetailsModalProps) 
                 {STRINGS.timeLabel}
               </span>
               <span className="font-mono text-theme-text/60 text-[10px]">
-                {new Date(log.timestamp).toLocaleTimeString()}
+                {formatEthiopianDateString(log.timestamp, true)}
               </span>
             </div>
           </div>
