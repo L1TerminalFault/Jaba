@@ -10,6 +10,11 @@ import type {
 } from "@/types";
 import { createProductionEntryAction } from "@/actions";
 import { formatWithAutoUnit } from "@/lib/units";
+import {
+  getProductionUnitsForProduct,
+  convertProductionQtyToPieces,
+} from "./production-units";
+import DepartmentSelectorButtons from "./DepartmentSelectorButtons";
 import { FiPlus, FiTrash2, FiX, FiPlay } from "react-icons/fi";
 
 // ============================================================================
@@ -23,6 +28,7 @@ const STRINGS = {
   addRowBtn: "የምርት መጨመሪያ (Add Product)",
   productLabel: "Output Product",
   qtyProducedLabel: "የተመረተ ብዛት (Produced)",
+  unitLabel: "መለኪያ (Unit)",
   qtyFailedLabel: "የባከነ ምርት ብዛት (Failed)",
   ingredientsSummaryLabel: "Department Floor Materials Required vs Available",
   notesLabel: "ተጨማሪ ማስታወሻ (Operator Notes) (Optional)",
@@ -35,12 +41,24 @@ const STRINGS = {
   invalidQtyError:
     "Each product row must have at least 1 produced or failed unit.",
   failedError: "Failed to record batch production.",
+  successMsg: "Production batch recorded successfully.",
 };
 
 interface ProductionRow {
   productId: string;
   qtyProduced: string;
+  unitValue: string;
   qtyFailed: string;
+}
+
+interface BatchProductionFormProps {
+  departments: DepartmentDTO[];
+  products: OutputProductDTO[];
+  floorStocks: ProductionFloorStockDTO[];
+  onClose?: () => void;
+  onSuccess: () => void;
+  inline?: boolean;
+  resetSignal?: boolean;
 }
 
 interface BatchProductionModalProps {
@@ -52,14 +70,15 @@ interface BatchProductionModalProps {
   onSuccess: () => void;
 }
 
-export default function BatchProductionModal({
-  isOpen,
+export function BatchProductionForm({
   departments,
   products,
   floorStocks,
   onClose,
   onSuccess,
-}: BatchProductionModalProps) {
+  inline = false,
+  resetSignal = true,
+}: BatchProductionFormProps) {
   const activeDepartments = departments.filter((d) => d.isActive);
   const activeProducts = products.filter((p) => p.isActive);
 
@@ -68,6 +87,7 @@ export default function BatchProductionModal({
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const departmentProducts = useMemo(() => {
     const dept = activeDepartments.find((d) => d._id === departmentId);
@@ -83,31 +103,46 @@ export default function BatchProductionModal({
     return filtered.length > 0 ? filtered : activeProducts;
   }, [activeDepartments, activeProducts, departmentId]);
 
+  const resetForm = (preserveDept = false) => {
+    setError(null);
+    setNotes("");
+    const targetDeptId =
+      preserveDept && departmentId
+        ? departmentId
+        : activeDepartments[0]?._id || "";
+    setDepartmentId(targetDeptId);
+    const deptObj = activeDepartments.find((d) => d._id === targetDeptId);
+    const deptProdIds = new Set(
+      (deptObj?.products || []).map((p) =>
+        typeof p === "object" && p !== null ? p._id : String(p),
+      ),
+    );
+    const candidates =
+      deptProdIds.size > 0
+        ? activeProducts.filter((p) => deptProdIds.has(p._id))
+        : activeProducts;
+    const initialList = candidates.length > 0 ? candidates : activeProducts;
+    setRows(
+      initialList.length > 0
+        ? [
+            {
+              productId: initialList[0]._id,
+              qtyProduced: "10",
+              unitValue: "pcs",
+              qtyFailed: "0",
+            },
+          ]
+        : [],
+    );
+  };
+
   useEffect(() => {
-    if (isOpen) {
-      setError(null);
-      setNotes("");
-      const firstDept = activeDepartments[0]?._id || "";
-      setDepartmentId(firstDept);
-      const firstDeptObj = activeDepartments[0];
-      const deptProdIds = new Set(
-        (firstDeptObj?.products || []).map((p) =>
-          typeof p === "object" && p !== null ? p._id : String(p),
-        ),
-      );
-      const candidates =
-        deptProdIds.size > 0
-          ? activeProducts.filter((p) => deptProdIds.has(p._id))
-          : activeProducts;
-      const initialList = candidates.length > 0 ? candidates : activeProducts;
-      setRows(
-        initialList.length > 0
-          ? [{ productId: initialList[0]._id, qtyProduced: "10", qtyFailed: "0" }]
-          : [],
-      );
+    if (resetSignal) {
+      setSuccessMsg(null);
+      resetForm(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [resetSignal, activeDepartments.length, activeProducts.length]);
 
   const handleDepartmentChange = (newDeptId: string) => {
     setDepartmentId(newDeptId);
@@ -124,7 +159,14 @@ export default function BatchProductionModal({
     const list = candidates.length > 0 ? candidates : activeProducts;
     setRows(
       list.length > 0
-        ? [{ productId: list[0]._id, qtyProduced: "10", qtyFailed: "0" }]
+        ? [
+            {
+              productId: list[0]._id,
+              qtyProduced: "10",
+              unitValue: "pcs",
+              qtyFailed: "0",
+            },
+          ]
         : [],
     );
   };
@@ -135,7 +177,12 @@ export default function BatchProductionModal({
     if (!nextProd) return;
     setRows((prev) => [
       ...prev,
-      { productId: nextProd._id, qtyProduced: "10", qtyFailed: "0" },
+      {
+        productId: nextProd._id,
+        qtyProduced: "10",
+        unitValue: "pcs",
+        qtyFailed: "0",
+      },
     ]);
   };
 
@@ -146,12 +193,16 @@ export default function BatchProductionModal({
 
   const handleRowChange = (
     index: number,
-    field: "productId" | "qtyProduced" | "qtyFailed",
+    field: "productId" | "qtyProduced" | "unitValue" | "qtyFailed",
     value: string,
   ) => {
     setRows((prev) => {
       const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
+      if (field === "productId") {
+        next[index] = { ...next[index], productId: value, unitValue: "pcs" };
+      } else {
+        next[index] = { ...next[index], [field]: value };
+      }
       return next;
     });
   };
@@ -188,7 +239,14 @@ export default function BatchProductionModal({
 
     for (const row of rows) {
       const prod = activeProducts.find((p) => p._id === row.productId);
-      const qProd = Math.max(0, parseInt(row.qtyProduced, 10) || 0);
+      const qProd = Math.max(
+        0,
+        convertProductionQtyToPieces(
+          parseFloat(row.qtyProduced) || 0,
+          row.unitValue,
+          prod?.name,
+        ),
+      );
       const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
       const totalUnits = qProd + qFail;
       if (!prod || totalUnits <= 0) continue;
@@ -234,7 +292,15 @@ export default function BatchProductionModal({
     }> = [];
 
     for (const row of rows) {
-      const qProd = Math.max(0, parseInt(row.qtyProduced, 10) || 0);
+      const prod = activeProducts.find((p) => p._id === row.productId);
+      const qProd = Math.max(
+        0,
+        convertProductionQtyToPieces(
+          parseFloat(row.qtyProduced) || 0,
+          row.unitValue,
+          prod?.name,
+        ),
+      );
       const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
       if (qProd + qFail < 1) {
         setError(STRINGS.invalidQtyError);
@@ -259,73 +325,64 @@ export default function BatchProductionModal({
     setLoading(false);
     if (res.success) {
       onSuccess();
-      onClose();
+      if (onClose) {
+        onClose();
+      } else {
+        setSuccessMsg(res.message || STRINGS.successMsg);
+        resetForm(true);
+      }
     } else {
       setError(res.error || STRINGS.failedError);
     }
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            className="w-full max-w-xl rounded-3xl border border-theme-border/60 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl max-h-[80vh] overflow-y-auto"
+    <>
+      <div className="flex items-center justify-between pb-3 border-b border-theme-border/40">
+        <div>
+          <h3 className="text-base font-bold text-theme-text flex items-center gap-2">
+            <FiPlay className="size-4 text-blue-400" />
+            {STRINGS.modalTitle}
+          </h3>
+          <p className="text-xs text-theme-text/55 mt-0.5">
+            {STRINGS.modalSubtitle}
+          </p>
+        </div>
+        {!inline && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-theme-border/40">
-              <div>
-                <h3 className="text-base font-bold text-theme-text flex items-center gap-2">
-                  <FiPlay className="size-4 text-blue-400" />
-                  {STRINGS.modalTitle}
-                </h3>
-                <p className="text-xs text-theme-text/55 mt-0.5">
-                  {STRINGS.modalSubtitle}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
-              >
-                <FiX className="size-4" />
-              </button>
+            <FiX className="size-4" />
+          </button>
+        )}
+      </div>
+
+      {activeDepartments.length === 0 || activeProducts.length === 0 ? (
+        <div className="py-10 text-center text-xs text-theme-text/55">
+          {STRINGS.noSetupText}
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {successMsg && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+              {successMsg}
             </div>
+          )}
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
 
-            {activeDepartments.length === 0 || activeProducts.length === 0 ? (
-              <div className="py-10 text-center text-xs text-theme-text/55">
-                {STRINGS.noSetupText}
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-                {error && (
-                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
-                    {error}
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
-                    {STRINGS.departmentLabel}
-                  </label>
-                  <select
-                    value={departmentId}
-                    onChange={(e) => handleDepartmentChange(e.target.value)}
-                    className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs font-semibold text-theme-text focus:border-theme-accent focus:outline-none"
-                  >
-                    {activeDepartments.map((d) => (
-                      <option
-                        key={d._id}
-                        value={d._id}
-                        className="bg-gray-900 text-white"
-                      >
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <DepartmentSelectorButtons
+                  label={STRINGS.departmentLabel}
+                  departments={activeDepartments}
+                  selectedDepartmentId={departmentId}
+                  onSelect={handleDepartmentChange}
+                  accentClass="bg-blue-500 text-black border-blue-400"
+                />
 
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-theme-text">
@@ -352,85 +409,129 @@ export default function BatchProductionModal({
                         p._id === row.productId || !otherSelectedIds.has(p._id),
                     );
 
+                    const selectedProduct = departmentProducts.find(
+                      (p) => p._id === row.productId,
+                    );
+                    const unitOptions = getProductionUnitsForProduct(
+                      selectedProduct?.name,
+                    );
+                    const convertedPcs = convertProductionQtyToPieces(
+                      parseFloat(row.qtyProduced) || 0,
+                      row.unitValue,
+                      selectedProduct?.name,
+                    );
+
                     return (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
+                        className="space-y-1.5 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
                       >
-                        <div className="sm:col-span-6">
-                          <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                            {STRINGS.productLabel}
-                          </label>
-                          <select
-                            value={row.productId}
-                            onChange={(e) =>
-                              handleRowChange(idx, "productId", e.target.value)
-                            }
-                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                          >
-                            {availableOptions.map((p) => (
-                              <option
-                                key={p._id}
-                                value={p._id}
-                                className="bg-gray-900 text-white"
-                              >
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                          <div className="sm:col-span-4">
+                            <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                              {STRINGS.productLabel}
+                            </label>
+                            <select
+                              value={row.productId}
+                              onChange={(e) =>
+                                handleRowChange(idx, "productId", e.target.value)
+                              }
+                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                            >
+                              {availableOptions.map((p) => (
+                                <option
+                                  key={p._id}
+                                  value={p._id}
+                                  className="bg-gray-900 text-white"
+                                >
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                              {STRINGS.qtyProducedLabel}
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              required
+                              value={row.qtyProduced}
+                              onChange={(e) =>
+                                handleRowChange(
+                                  idx,
+                                  "qtyProduced",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                              {STRINGS.unitLabel}
+                            </label>
+                            <select
+                              value={row.unitValue}
+                              onChange={(e) =>
+                                handleRowChange(idx, "unitValue", e.target.value)
+                              }
+                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                            >
+                              {unitOptions.map((opt) => (
+                                <option
+                                  key={opt.value}
+                                  value={opt.value}
+                                  className="bg-gray-900 text-white"
+                                >
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
+                              {STRINGS.qtyFailedLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              value={row.qtyFailed}
+                              onChange={(e) =>
+                                handleRowChange(idx, "qtyFailed", e.target.value)
+                              }
+                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRow(idx)}
+                              disabled={rows.length <= 1}
+                              className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
+                            >
+                              <FiTrash2 className="size-4" />
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="sm:col-span-2">
-                          <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                            {STRINGS.qtyProducedLabel}
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            required
-                            value={row.qtyProduced}
-                            onChange={(e) =>
-                              handleRowChange(
-                                idx,
-                                "qtyProduced",
-                                e.target.value,
-                              )
-                            }
-                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-3">
-                          <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
-                            {STRINGS.qtyFailedLabel}
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={row.qtyFailed}
-                            onChange={(e) =>
-                              handleRowChange(idx, "qtyFailed", e.target.value)
-                            }
-                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-1 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveRow(idx)}
-                            disabled={rows.length <= 1}
-                            className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
-                          >
-                            <FiTrash2 className="size-4" />
-                          </button>
-                        </div>
+                        {row.unitValue !== "pcs" && (
+                          <div className="text-[10px] font-mono text-theme-accent px-1">
+                            → {convertedPcs.toLocaleString()} pcs
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
-                {/* aggregatedMaterials.length > 0 && (
+                {aggregatedMaterials.length > 0 && (
                   <div>
                     <label className="text-[11px] font-semibold text-theme-text/70 block mb-1.5">
                       {STRINGS.ingredientsSummaryLabel}
@@ -473,7 +574,7 @@ export default function BatchProductionModal({
                       })}
                     </div>
                   </div>
-                ) */}
+                )}
 
                 <div>
                   <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
@@ -489,14 +590,16 @@ export default function BatchProductionModal({
                 </div>
 
                 <div className="flex items-center gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={loading}
-                    className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
-                  >
-                    {STRINGS.cancelBtn}
-                  </button>
+                  {!inline && onClose && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      disabled={loading}
+                      className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
+                    >
+                      {STRINGS.cancelBtn}
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={loading}
@@ -507,6 +610,36 @@ export default function BatchProductionModal({
                 </div>
               </form>
             )}
+    </>
+  );
+}
+
+export default function BatchProductionModal({
+  isOpen,
+  departments,
+  products,
+  floorStocks,
+  onClose,
+  onSuccess,
+}: BatchProductionModalProps) {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.95, opacity: 0 }}
+            className="w-full max-w-xl rounded-3xl border border-theme-border/60 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl max-h-[80vh] overflow-y-auto"
+          >
+            <BatchProductionForm
+              departments={departments}
+              products={products}
+              floorStocks={floorStocks}
+              onClose={onClose}
+              onSuccess={onSuccess}
+              resetSignal={isOpen}
+            />
           </motion.div>
         </div>
       )}
