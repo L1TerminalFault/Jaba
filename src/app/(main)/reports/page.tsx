@@ -7,8 +7,14 @@ import {
   listMonthlyReportsAction,
   generateMonthlyReportAction,
   resetMonthlyCycleAction,
+  addMonthlyReportExpenseAction,
+  removeMonthlyReportExpenseAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import {
+  getEthiopianMonthName,
+  formatEthiopianDateString,
+} from "@/lib/ethiopian-date";
 import type { MonthlySummaryReportDTO } from "@/types";
 import {
   MdOutlineSummarize,
@@ -24,6 +30,8 @@ import {
   FiInfo,
   FiTrash2,
   FiX,
+  FiPlus,
+  FiDollarSign,
 } from "react-icons/fi";
 
 // ============================================================================
@@ -34,46 +42,46 @@ const CONFIRMATION_PHRASE = "Reset all transaction logs and inventory";
 const STRINGS = {
   title: "Monthly Reports",
   subtitle:
-    "Save the last 30 days of financial & operational analytics and prepare for the next monthly cycle",
+    "Save the previous Ethiopian month of financial & operational analytics and prepare for the next monthly cycle",
   disclaimerTitle: "Monthly Cycle Recommendation",
   disclaimerBody:
-    "Generate and save the report for the last 30 days of analytics before starting a new month. Resetting transactions and inventory is recommended afterward for cleaner, more accurate profit and COGS calculations in the next month (Catalogues, Departments, Prices, and Saved Reports are never deleted).",
+    "Generate and save the report for the previous month before starting a new month. Resetting clears only prior-month transactions without deleting the current month's data (Catalogues, Departments, Prices, and Saved Reports are never deleted).",
   generateBtn: "Generate & Save Report",
   generatingBtn: "Generating...",
   resetBtn: "Reset Month",
   emptyText:
-    "No saved monthly report yet. Click 'Generate & Save Report' above to save the last 30 days of analytics.",
-  orgSummaryTitle: "Organization-Wide Summary (Last 30 Days)",
+    "No saved monthly report yet. Click 'Generate & Save Report' above to save the previous Ethiopian month's analytics.",
+  orgSummaryTitle: "Organization-Wide Summary",
+  totalIncomeLabel: "Total Income",
+  totalExpenseLabel: "Total Expense",
+  totalNetProfitLabel: "Total Net Profit",
   deptBreakdownTitle: "Department Breakdown",
+  extraExpensesTitle: "Additional Expenses",
+  extraExpensesSubtitle:
+    "Add extra operational expenses (e.g. rent, utilities, salaries) to deduct from this saved report's net profit",
+  expenseLabel: "Expense Label",
+  expenseLabelPlaceholder: "e.g., Shop Rent, Electricity, Salaries",
+  expenseAmountLabel: "Amount (ETB)",
+  expenseAmountPlaceholder: "e.g., 15000",
+  addExpenseBtn: "Add Expense",
+  addingExpenseBtn: "Adding...",
+  noExpensesText: "No additional expenses added to this report yet.",
+  totalExtraExpensesLabel: "Total Additional Expenses",
   verifyingAccess: "Verifying access permissions...",
   loadingReports: "Loading monthly summary reports...",
   currency: "ETB",
   resetModalTitle: "Confirm Monthly Reset",
   resetModalWarning:
-    "Please verify this action is intentional. This reset is meant to be performed only once per month after saving your monthly report.",
+    "Please verify this action is intentional. This reset clears prior-month operational data while keeping the current month's transactions intact.",
   resetModalClearedList:
-    "Clears: All purchases, material transfers, production entries, daily carryovers, and sets Central Warehouse & Department Floor stock balances to zero.",
+    "Clears prior-month: Purchases, material transfers, production entries, and daily carryovers created before the current Ethiopian month.",
   resetModalPreservedList:
-    "Preserved untouched: Raw Material & Product Catalogues, Departments, Prices, and Saved Monthly Reports.",
+    "Preserved untouched: Current month's transactions, Raw Material & Product Catalogues, Departments, Prices, and Saved Monthly Reports.",
   resetModalPromptPrefix: "To confirm, type",
   resetModalInputPlaceholder: CONFIRMATION_PHRASE,
   resetModalCancel: "Cancel",
-  resetModalSubmit: "Reset Transactions & Inventory",
+  resetModalSubmit: "Reset Prior-Month Data",
   resetModalSubmitting: "Resetting...",
-  monthNames: [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ],
 };
 
 function fmtCurrency(val: number) {
@@ -100,6 +108,11 @@ export default function ReportsPage() {
   const [showResetModal, setShowResetModal] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
+
+  // Additional expense form state
+  const [expenseLabel, setExpenseLabel] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseError, setExpenseError] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
     if (rbacLoading || !permissions.canViewReports) return;
@@ -177,7 +190,7 @@ export default function ReportsPage() {
       if (res.success && res.data) {
         setFeedback({
           type: "success",
-          text: res.message || "Last 30 days report generated and saved.",
+          text: res.message || "Monthly report generated and saved.",
         });
         if (res.data.length > 0) {
           const first = res.data[0];
@@ -188,6 +201,70 @@ export default function ReportsPage() {
         fetchReports();
       } else if (!res.success) {
         setFeedback({ type: "error", text: res.error });
+      }
+    });
+  };
+
+  const handleAddExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgReport) return;
+
+    const trimmedLabel = expenseLabel.trim();
+    const numericAmount = parseFloat(expenseAmount);
+    if (!trimmedLabel) {
+      setExpenseError("Please enter an expense label.");
+      return;
+    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setExpenseError("Please enter an expense amount greater than zero.");
+      return;
+    }
+
+    startTransition(async () => {
+      setExpenseError(null);
+      setFeedback(null);
+      const res = await addMonthlyReportExpenseAction({
+        reportId: orgReport._id,
+        label: trimmedLabel,
+        amount: numericAmount,
+      });
+      if (res.success && res.data) {
+        const updatedReport = res.data;
+        setExpenseLabel("");
+        setExpenseAmount("");
+        setReports((prev) =>
+          prev.map((r) => (r._id === updatedReport._id ? updatedReport : r)),
+        );
+        setFeedback({
+          type: "success",
+          text: res.message || "Expense added to monthly report totals.",
+        });
+      } else if (!res.success) {
+        setExpenseError(res.error);
+      }
+    });
+  };
+
+  const handleRemoveExpense = (expenseId: string) => {
+    if (!orgReport) return;
+    startTransition(async () => {
+      setExpenseError(null);
+      setFeedback(null);
+      const res = await removeMonthlyReportExpenseAction({
+        reportId: orgReport._id,
+        expenseId,
+      });
+      if (res.success && res.data) {
+        const updatedReport = res.data;
+        setReports((prev) =>
+          prev.map((r) => (r._id === updatedReport._id ? updatedReport : r)),
+        );
+        setFeedback({
+          type: "success",
+          text: res.message || "Expense removed from monthly report totals.",
+        });
+      } else if (!res.success) {
+        setExpenseError(res.error);
       }
     });
   };
@@ -336,7 +413,7 @@ export default function ReportsPage() {
                     : "border-theme-border/40 bg-theme-card/60 text-theme-text/75 hover:text-theme-text"
                 }`}
               >
-                {STRINGS.monthNames[p.month - 1]} {p.year}
+                {getEthiopianMonthName(p.month)} {p.year}
               </button>
             );
           })}
@@ -368,17 +445,55 @@ export default function ReportsPage() {
                 <FiTrendingUp className="size-5 text-theme-accent" />
                 <h2 className="text-base font-bold text-theme-text">
                   {STRINGS.orgSummaryTitle} —{" "}
-                  {STRINGS.monthNames[orgReport.month - 1]} {orgReport.year}
+                  {getEthiopianMonthName(orgReport.month)} {orgReport.year}
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-theme-text/50">
                 Last saved:{" "}
-                {new Date(orgReport.lastAggregatedAt).toLocaleString()}
+                {formatEthiopianDateString(orgReport.lastAggregatedAt, true)}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {(() => {
+                const totalExpense =
+                  orgReport.totalProductionCOGS +
+                  (orgReport.totalExtraExpenses ?? 0);
+                const totalIncome = orgReport.netRealizedProfit + totalExpense;
+
+                return (
+                  <>
+                    <div className="p-4 rounded-2xl border border-blue-500/30 bg-blue-500/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-300 block">
+                        {STRINGS.totalIncomeLabel}
+                      </span>
+                      <span className="text-xl font-black font-mono text-theme-text mt-1 block">
+                        {fmtCurrency(totalIncome)}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-300 block">
+                        {STRINGS.totalExpenseLabel}
+                      </span>
+                      <span className="text-xl font-black font-mono text-theme-text mt-1 block">
+                        {fmtCurrency(totalExpense)}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300 block">
+                        {STRINGS.totalNetProfitLabel}
+                      </span>
+                      <span className="text-xl font-black font-mono text-theme-text mt-1 block">
+                        {fmtCurrency(orgReport.netRealizedProfit)}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+
+              {/* <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300 block">
                   Net Realized Profit
                 </span>
@@ -442,6 +557,15 @@ export default function ReportsPage() {
               </div>
 
               <div className="p-4 rounded-2xl border border-theme-border/40 bg-theme-background/40">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-300 block">
+                  Additional Expenses
+                </span>
+                <span className="text-base font-bold font-mono text-theme-text mt-1 block">
+                  {fmtCurrency(orgReport.totalExtraExpenses ?? 0)}
+                </span>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-theme-border/40 bg-theme-background/40">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-theme-text/60 block">
                   Units Produced / Failed
                 </span>
@@ -474,10 +598,11 @@ export default function ReportsPage() {
                 Carryovers Voided:{" "}
                 <strong>{orgReport.transactionCounts.carryoversVoided}</strong>
               </span>
+            </div> */}
             </div>
           </div>
 
-          {/* Per-Department Breakdown */}
+          {/* Per-Department Breakdown * /}
           <div className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-theme-border/30">
               <FiLayers className="size-5 text-theme-accent" />
@@ -545,6 +670,127 @@ export default function ReportsPage() {
             ) : (
               <p className="text-xs text-theme-text/45">
                 No department breakdowns recorded for this period.
+              </p>
+            )}
+          </div> */}
+
+          {/* Additional Expenses Section */}
+          <div className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-theme-border/30">
+              <div>
+                <div className="flex items-center gap-2">
+                  <FiDollarSign className="size-5 text-theme-accent" />
+                  <h2 className="text-base font-bold text-theme-text">
+                    {STRINGS.extraExpensesTitle}
+                  </h2>
+                </div>
+                <p className="text-xs text-theme-text/55 mt-1">
+                  {STRINGS.extraExpensesSubtitle}
+                </p>
+              </div>
+
+              <div className="px-3.5 py-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-right shrink-0">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-300 block">
+                  {STRINGS.totalExtraExpensesLabel}
+                </span>
+                <span className="text-sm font-black font-mono text-theme-text">
+                  {fmtCurrency(orgReport.totalExtraExpenses ?? 0)}
+                </span>
+              </div>
+            </div>
+
+            {expenseError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+                {expenseError}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAddExpense}
+              className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+            >
+              <div className="sm:col-span-6">
+                <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
+                  {STRINGS.expenseLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={expenseLabel}
+                  onChange={(e) => setExpenseLabel(e.target.value)}
+                  placeholder={STRINGS.expenseLabelPlaceholder}
+                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2.5 text-xs text-theme-text placeholder:text-theme-text/35 focus:border-theme-accent focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
+                  {STRINGS.expenseAmountLabel}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  required
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
+                  placeholder={STRINGS.expenseAmountPlaceholder}
+                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2.5 text-xs font-mono text-theme-text placeholder:text-theme-text/35 focus:border-theme-accent focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-theme-accent text-xs font-bold text-black hover:opacity-90 active:scale-95 cursor-pointer transition-opacity shadow-md disabled:opacity-50"
+                >
+                  <FiPlus className="size-4" />
+                  <span>
+                    {isPending
+                      ? STRINGS.addingExpenseBtn
+                      : STRINGS.addExpenseBtn}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {orgReport.extraExpenses && orgReport.extraExpenses.length > 0 ? (
+              <div className="space-y-2">
+                {orgReport.extraExpenses.map((exp) => (
+                  <div
+                    key={exp._id}
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-theme-border/35 bg-theme-background/40 hover:bg-theme-text/[0.04]"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-theme-text block truncate">
+                        {exp.label}
+                      </span>
+                      <span className="text-[10px] font-mono text-theme-text/50">
+                        {formatEthiopianDateString(exp.createdAt, true)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs sm:text-sm font-black font-mono text-rose-300">
+                        {fmtCurrency(exp.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleRemoveExpense(exp._id)}
+                        title="Remove expense"
+                        className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer disabled:opacity-40"
+                      >
+                        <FiTrash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-theme-text/45">
+                {STRINGS.noExpensesText}
               </p>
             )}
           </div>
