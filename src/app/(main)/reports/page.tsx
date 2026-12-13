@@ -42,10 +42,10 @@ const CONFIRMATION_PHRASE = "Reset all transaction logs and inventory";
 const STRINGS = {
   title: "Monthly Reports",
   subtitle:
-    "Save the previous Ethiopian month of financial & operational analytics and prepare for the next monthly cycle",
+    "Save the previous month of financial & operational analytics and prepare for the next monthly cycle",
   disclaimerTitle: "Monthly Cycle Recommendation",
   disclaimerBody:
-    "Generate and save the report for the previous month before starting a new month. Resetting clears only prior-month transactions without deleting the current month's data (Catalogues, Departments, Prices, and Saved Reports are never deleted).",
+    "Generate and save the report for the previous month before starting a new month. Resetting clears only prior-month transactions without deleting the current month's data.", // (Catalogues, Departments, Prices, and Saved Reports are never deleted)
   generateBtn: "Generate & Save Report",
   generatingBtn: "Generating...",
   resetBtn: "Reset Month",
