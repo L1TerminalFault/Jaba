@@ -347,7 +347,7 @@ dailyCarryover.index({ createdAt: 1 }, { expireAfterSeconds: 2592000 }); // 30 d
 const monthlySummaryReport = new mongoose.Schema(
   {
     year: { type: Number, required: true },
-    month: { type: Number, required: true, min: 1, max: 12 },
+    month: { type: Number, required: true, min: 1, max: 13 },
     // null = organization-wide rollup; ObjectId = per-department rollup
     department: {
       type: mongoose.Schema.Types.ObjectId,
@@ -362,6 +362,14 @@ const monthlySummaryReport = new mongoose.Schema(
     totalProductionCOGS: { type: mongoose.Schema.Types.Decimal128, default: 0 },
     carryoverConsumedValue: { type: mongoose.Schema.Types.Decimal128, default: 0 },
     carryoverExpiredLoss: { type: mongoose.Schema.Types.Decimal128, default: 0 },
+    extraExpenses: [
+      {
+        label: { type: String, required: true, trim: true },
+        amount: { type: mongoose.Schema.Types.Decimal128, required: true },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    totalExtraExpenses: { type: mongoose.Schema.Types.Decimal128, default: 0 },
     netRealizedProfit: { type: mongoose.Schema.Types.Decimal128, default: 0 },
 
     // Operational Volume Counts (excluding VOIDED entries)
