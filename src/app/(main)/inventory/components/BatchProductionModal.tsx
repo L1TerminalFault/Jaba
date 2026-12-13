@@ -450,49 +450,53 @@ export function BatchProductionForm({
                             </select>
                           </div>
 
-                          <div className="sm:col-span-2">
-                            <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                              {STRINGS.qtyProducedLabel}
-                            </label>
-                            <input
-                              type="number"
-                              step="any"
-                              min="0"
-                              required
-                              value={row.qtyProduced}
-                              onChange={(e) =>
-                                handleRowChange(
-                                  idx,
-                                  "qtyProduced",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                            />
-                          </div>
+			  <div className="flex gap-2 sm:col-span-5">
+                            <div className="flex-1">
+                              <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                                {STRINGS.qtyProducedLabel}
+                              </label>
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                required
+                                value={row.qtyProduced}
+                                onChange={(e) =>
+                                  handleRowChange(
+                                    idx,
+                                    "qtyProduced",
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                              />
+                            </div>
 
-                          <div className="sm:col-span-3">
-                            <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                              {STRINGS.unitLabel}
-                            </label>
-                            <select
-                              value={row.unitValue}
-                              onChange={(e) =>
-                                handleRowChange(idx, "unitValue", e.target.value)
-                              }
-                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                            >
-                              {unitOptions.map((opt) => (
-                                <option
-                                  key={opt.value}
-                                  value={opt.value}
-                                  className="bg-gray-900 text-white"
+			    {unitOptions.length > 1 && (
+		              <div className="flex-1">
+                                <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                                  {STRINGS.unitLabel}
+                                </label>
+                                <select
+                                  value={row.unitValue}
+                                  onChange={(e) =>
+                                    handleRowChange(idx, "unitValue", e.target.value)
+                                  }
+                                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
                                 >
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                                  {unitOptions.map((opt) => (
+                                    <option
+                                      key={opt.value}
+                                      value={opt.value}
+                                      className="bg-gray-900 text-white"
+                                    >
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                            </div>
+		            )}
+			  </div>
 
                           <div className="sm:col-span-2">
                             <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
