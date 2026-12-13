@@ -30,10 +30,13 @@ const STRINGS = {
 };
 
 export type InventoryTab = "warehouse" | "departments";
+export type InventoryOperationTab = "issue" | "produce" | "carryover";
 
 interface InventoryHeaderProps {
   activeTab: InventoryTab;
   onTabChange?: (tab: InventoryTab) => void;
+  activeOperation?: InventoryOperationTab;
+  onOperationChange?: (op: InventoryOperationTab) => void;
   onOpenBatchPurchase?: () => void;
   onOpenBatchTransfer?: () => void;
   onOpenBatchProduction?: () => void;
@@ -43,6 +46,8 @@ interface InventoryHeaderProps {
 export default function InventoryHeader({
   activeTab,
   onTabChange,
+  activeOperation,
+  onOperationChange,
   onOpenBatchPurchase,
   onOpenBatchTransfer,
   onOpenBatchProduction,
@@ -60,10 +65,34 @@ export default function InventoryHeader({
   };
 
   const hasBatchActions =
-    (permissions.canPurchaseRawMaterials && Boolean(onOpenBatchPurchase)) ||
-    (permissions.canDispatchMaterials && Boolean(onOpenBatchTransfer)) ||
-    (permissions.canProduce && Boolean(onOpenBatchProduction)) ||
-    (permissions.canManageCarryover && Boolean(onOpenLogCarryover));
+    permissions.canPurchaseRawMaterials && Boolean(onOpenBatchPurchase);
+
+  const operationTabs: Array<{
+    id: InventoryOperationTab;
+    label: string;
+    icon: typeof FiSend;
+    show: boolean;
+  }> = [
+    {
+      id: "issue",
+      label: STRINGS.batchTransferBtn,
+      icon: FiSend,
+      show: permissions.canDispatchMaterials,
+    },
+    {
+      id: "produce",
+      label: STRINGS.batchProduceBtn,
+      icon: FiPlay,
+      show: permissions.canProduce,
+    },
+    {
+      id: "carryover",
+      label: STRINGS.logCarryoverBtn,
+      icon: FiArchive,
+      show: permissions.canManageCarryover,
+    },
+  ];
+  const visibleOperationTabs = operationTabs.filter((t) => t.show);
 
   return (
     <div className="space-y-4">
@@ -105,7 +134,7 @@ export default function InventoryHeader({
             </button>
           )}
 
-          {permissions.canDispatchMaterials && onOpenBatchTransfer && (
+          {/* {permissions.canDispatchMaterials && onOpenBatchTransfer && (
             <button
               type="button"
               onClick={onOpenBatchTransfer}
@@ -139,12 +168,50 @@ export default function InventoryHeader({
               <span>{STRINGS.logCarryoverBtn.split("(")[0].trim()}</span>
 	      <span className="text-[9px]">({STRINGS.logCarryoverBtn.split("(")[1].trim()}</span>
             </button>
-          )}
+          )} */}
+        </div>
+      )}
+
+      {/* Sliding Button Choice: Issue, Produce, Carryover */}
+      {onOperationChange && visibleOperationTabs.length > 0 && (
+        <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-xl max-w-xl overflow-x-auto">
+          {visibleOperationTabs.map((tab) => {
+            const active = activeOperation === tab.id;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onOperationChange(tab.id)}
+                className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? "text-black shadow-md font-black"
+                    : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="inventoryOperationTab"
+                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-theme-accent"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  <Icon className="size-4" />
+		  <div className="flex items-center gap-1">
+                    <span>{tab.label.split("(")[0].trim()}</span>
+	            <span className="text-[9px]">({tab.label.split("(")[1].trim()}</span>
+		  </div>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* 2 Tabs: Central Warehouse & Department Stock */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-xl max-w-lg">
+      {/* Nasty but just to check if this is the super_admin, will be updated */}
+      {permissions.canViewLogs ? <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-xl max-w-lg">
         <button
           type="button"
           onClick={() => handleTabClick("warehouse")}
@@ -188,7 +255,7 @@ export default function InventoryHeader({
             <span>{STRINGS.tabDepartments}</span>
           </span>
         </button>
-      </div>
+      </div> : null }
     </div>
   );
 }
