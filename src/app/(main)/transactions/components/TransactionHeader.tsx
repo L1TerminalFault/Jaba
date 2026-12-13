@@ -117,7 +117,7 @@ export default function TransactionHeader({
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {/* <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {cards.map((card) => (
           <div
             key={card.label}
@@ -135,7 +135,7 @@ export default function TransactionHeader({
             </span>
           </div>
         ))}
-      </div>
+      </div> */}
     </div>
   );
 }
