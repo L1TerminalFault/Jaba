@@ -7,7 +7,10 @@ import {
   generateMonthlySummaryReport,
   listMonthlySummaryReports,
   resetOperationalDataForNewMonth,
+  addMonthlyReportExpense,
+  removeMonthlyReportExpense,
 } from "@/db/methods";
+import { getEthiopianMonthName } from "@/lib/ethiopian-date";
 import { assertPermission } from "@/lib/rbac";
 import { logger } from "@/lib/logger";
 import type {
@@ -93,10 +96,15 @@ export async function generateMonthlyReportAction(): Promise<
       },
     );
 
+    const first = data[0];
+    const monthLabel = first
+      ? `${getEthiopianMonthName(first.month)} ${first.year}`
+      : "previous month";
+
     return {
       success: true,
       data,
-      message: "Last 30 days monthly report generated and saved.",
+      message: `Monthly report for ${monthLabel} generated and saved.`,
     };
   } catch (error: unknown) {
     const message =
@@ -183,6 +191,73 @@ export async function listMonthlyReportsAction(params?: {
       error instanceof Error
         ? error.message
         : "Failed to load monthly reports.";
+    return { success: false, error: message };
+  }
+}
+
+export async function addMonthlyReportExpenseAction(input: {
+  reportId: string;
+  label: string;
+  amount: number;
+}): Promise<ActionResult<MonthlySummaryReportDTO>> {
+  try {
+    const data = await logger.track(
+      "ACTION:REPORTS",
+      "addMonthlyReportExpenseAction",
+      input,
+      async () => {
+        await assertPermission(
+          "canViewReports",
+          "addMonthlyReportExpenseAction",
+        );
+        const result = await addMonthlyReportExpense(input);
+        revalidatePath("/reports");
+        return result;
+      },
+    );
+    return {
+      success: true,
+      data,
+      message: "Expense added to monthly report totals.",
+    };
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to add expense to monthly report.";
+    return { success: false, error: message };
+  }
+}
+
+export async function removeMonthlyReportExpenseAction(input: {
+  reportId: string;
+  expenseId: string;
+}): Promise<ActionResult<MonthlySummaryReportDTO>> {
+  try {
+    const data = await logger.track(
+      "ACTION:REPORTS",
+      "removeMonthlyReportExpenseAction",
+      input,
+      async () => {
+        await assertPermission(
+          "canViewReports",
+          "removeMonthlyReportExpenseAction",
+        );
+        const result = await removeMonthlyReportExpense(input);
+        revalidatePath("/reports");
+        return result;
+      },
+    );
+    return {
+      success: true,
+      data,
+      message: "Expense removed from monthly report totals.",
+    };
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to remove expense from monthly report.";
     return { success: false, error: message };
   }
 }
