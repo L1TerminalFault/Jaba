@@ -11,14 +11,19 @@ import {
   Tooltip,
 } from "recharts";
 import type { DashboardSummaryDTO } from "@/types";
+import {
+  formatEthiopianDateString,
+  formatEthiopianShortDate,
+} from "@/lib/ethiopian-date";
+import { GoGraph } from "react-icons/go";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
 // ============================================================================
 const STRINGS = {
-  chartTitle: "የጊዜ ገደብ አፈጻጸም",
+  chartTitle: "አፈጻጸም",
   chartRevenue: "ገቢ (Realized Value)",
-  chartCost: "ወጪ (Material COGS)",
+  chartCost: "ወጪ (COGS)",
   chartNet: "ትርፍ (Net Profit)",
   currency: "ETB",
 };
@@ -30,14 +35,16 @@ interface PerformanceChartProps {
 export default function PerformanceChart({ data }: PerformanceChartProps) {
   const chartData = data.dailyChart || [];
   const tf = data.timeframe;
+  const startLabel = formatEthiopianDateString(tf.startDate);
+  const endLabel = formatEthiopianDateString(tf.endDate);
   const subtitle =
     tf.viewMode === "daily"
-      ? `Today's Hourly Financial Trends (${tf.startDate})`
+      ? `Today's Hourly Financial Trends (${startLabel})`
       : tf.viewMode === "weekly"
-      ? `7-Day Financial Performance (${tf.startDate} – ${tf.endDate})`
+      ? `7-Day Financial Performance (${startLabel} – ${endLabel})`
       : tf.viewMode === "monthly"
-      ? `30-Day Financial Performance (${tf.startDate} – ${tf.endDate})`
-      : `Custom Range Performance (${tf.startDate} – ${tf.endDate})`;
+      ? `30-Day Financial Performance (${startLabel} – ${endLabel})`
+      : `Custom Range Performance (${startLabel} – ${endLabel})`;
 
   return (
     <motion.div
@@ -48,9 +55,12 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
-          <h3 className="text-base font-bold text-theme-text">
-            {STRINGS.chartTitle}
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <GoGraph className="size-5 text-purple-400" />
+            <h3 className="text-base font-bold text-theme-text">
+              {STRINGS.chartTitle}
+            </h3>
+	  </div>
           <p className="text-xs text-theme-text/50 mt-0.5">{subtitle}</p>
         </div>
 
@@ -103,8 +113,7 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                 tickFormatter={(val: string) => {
                   if (val.includes(":")) return val;
                   try {
-                    const parts = val.split("-");
-                    return `${parts[1]}/${parts[2]}`;
+                    return formatEthiopianShortDate(val);
                   } catch {
                     return val;
                   }
@@ -126,6 +135,11 @@ export default function PerformanceChart({ data }: PerformanceChartProps) {
                   fontSize: "12px",
                 }}
                 itemStyle={{ color: "#ffffff" }}
+                labelFormatter={(label) => {
+                  const s = String(label ?? "");
+                  if (!s || s.includes(":")) return s;
+                  return formatEthiopianDateString(s);
+                }}
                 formatter={(val: unknown) => [
                   `${STRINGS.currency} ${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
                 ]}
