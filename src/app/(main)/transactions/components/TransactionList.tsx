@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { usePermissions } from "@/lib/rbac-client";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import type { SimpleReportEventDTO, SimpleReportType } from "@/types";
 import {
   FiPackage,
@@ -64,7 +65,6 @@ export default function TransactionList({
         const isCarryover = item.type === "CARRYOVER";
         const isVoided = item.status === "VOIDED";
         const actorName = item.actorName || STRINGS.teamMemberFallback;
-        const created = new Date(item.timestamp);
 
         const isOwner = Boolean(userId && item.signedBy === userId);
         const canMutate = permissions.canVoidAnyTransaction || isOwner;
@@ -140,11 +140,7 @@ export default function TransactionList({
 
                 <span className="flex items-center gap-1 text-[11px] text-theme-text/50 font-mono">
                   <FiClock className="size-3" />
-                  {created.toLocaleDateString()}{" "}
-                  {created.toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatEthiopianDateString(item.timestamp, true)}
                 </span>
               </div>
 
@@ -154,10 +150,10 @@ export default function TransactionList({
                 {item.headline}
               </p>
 
-              <p className="text-[11px] text-theme-text/60 font-mono">
+	      {/* <p className="text-[11px] text-theme-text/60 font-mono">
                 {item.summary}
                 {item.note ? ` • "${item.note}"` : ""}
-              </p>
+              </p> */}
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-3 shrink-0 self-end sm:self-center">
