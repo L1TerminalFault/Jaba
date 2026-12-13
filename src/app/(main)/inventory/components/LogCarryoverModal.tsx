@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { DepartmentDTO, OutputProductDTO } from "@/types";
 import { createDailyCarryoverAction } from "@/actions";
+import DepartmentSelectorButtons from "./DepartmentSelectorButtons";
 import { FiPlus, FiTrash2, FiX, FiArchive } from "react-icons/fi";
 
 // ============================================================================
@@ -23,11 +24,21 @@ const STRINGS = {
   noSetupText: "No active departments or products available.",
   invalidQtyError: "All carryover quantities must be at least 1 unit.",
   failedError: "Failed to log carryover.",
+  successMsg: "Daily carryover logged successfully.",
 };
 
 interface CarryoverRow {
   productId: string;
   qty: string;
+}
+
+interface LogCarryoverFormProps {
+  departments: DepartmentDTO[];
+  products: OutputProductDTO[];
+  onClose?: () => void;
+  onSuccess: () => void;
+  inline?: boolean;
+  resetSignal?: boolean;
 }
 
 interface LogCarryoverModalProps {
@@ -38,13 +49,14 @@ interface LogCarryoverModalProps {
   onSuccess: () => void;
 }
 
-export default function LogCarryoverModal({
-  isOpen,
+export function LogCarryoverForm({
   departments,
   products,
   onClose,
   onSuccess,
-}: LogCarryoverModalProps) {
+  inline = false,
+  resetSignal = true,
+}: LogCarryoverFormProps) {
   const activeDepartments = departments.filter((d) => d.isActive);
   const activeProducts = products.filter((p) => p.isActive);
 
@@ -52,6 +64,7 @@ export default function LogCarryoverModal({
   const [rows, setRows] = useState<CarryoverRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const departmentProducts = useMemo(() => {
     const dept = activeDepartments.find((d) => d._id === departmentId);
@@ -67,26 +80,34 @@ export default function LogCarryoverModal({
     return filtered.length > 0 ? filtered : activeProducts;
   }, [activeDepartments, activeProducts, departmentId]);
 
+  const resetForm = (preserveDept = false) => {
+    setError(null);
+    const targetDeptId =
+      preserveDept && departmentId
+        ? departmentId
+        : activeDepartments[0]?._id || "";
+    setDepartmentId(targetDeptId);
+    const deptObj = activeDepartments.find((d) => d._id === targetDeptId);
+    const deptProdIds = new Set(
+      (deptObj?.products || []).map((p) =>
+        typeof p === "object" && p !== null ? p._id : String(p),
+      ),
+    );
+    const candidates =
+      deptProdIds.size > 0
+        ? activeProducts.filter((p) => deptProdIds.has(p._id))
+        : activeProducts;
+    const list = candidates.length > 0 ? candidates : activeProducts;
+    setRows(list.length > 0 ? [{ productId: list[0]._id, qty: "1" }] : []);
+  };
+
   useEffect(() => {
-    if (isOpen) {
-      setError(null);
-      const firstDept = activeDepartments[0]?._id || "";
-      setDepartmentId(firstDept);
-      const firstDeptObj = activeDepartments[0];
-      const deptProdIds = new Set(
-        (firstDeptObj?.products || []).map((p) =>
-          typeof p === "object" && p !== null ? p._id : String(p),
-        ),
-      );
-      const candidates =
-        deptProdIds.size > 0
-          ? activeProducts.filter((p) => deptProdIds.has(p._id))
-          : activeProducts;
-      const list = candidates.length > 0 ? candidates : activeProducts;
-      setRows(list.length > 0 ? [{ productId: list[0]._id, qty: "1" }] : []);
+    if (resetSignal) {
+      setSuccessMsg(null);
+      resetForm(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [resetSignal, activeDepartments.length, activeProducts.length]);
 
   const handleDepartmentChange = (newDeptId: string) => {
     setDepartmentId(newDeptId);
@@ -158,12 +179,170 @@ export default function LogCarryoverModal({
     setLoading(false);
     if (res.success) {
       onSuccess();
-      onClose();
+      if (onClose) {
+        onClose();
+      } else {
+        setSuccessMsg(res.message || STRINGS.successMsg);
+        resetForm(true);
+      }
     } else {
       setError(res.error || STRINGS.failedError);
     }
   };
 
+  return (
+    <>
+      <div className="flex items-center justify-between pb-3 border-b border-theme-border/40">
+        <div>
+          <h3 className="text-base font-bold text-theme-text flex items-center gap-2">
+            <FiArchive className="size-4 text-purple-400" />
+            {STRINGS.modalTitle}
+          </h3>
+          <p className="text-xs text-theme-text/55 mt-0.5">
+            {STRINGS.modalSubtitle}
+          </p>
+        </div>
+        {!inline && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
+          >
+            <FiX className="size-4" />
+          </button>
+        )}
+      </div>
+
+      {activeDepartments.length === 0 || activeProducts.length === 0 ? (
+        <div className="py-10 text-center text-xs text-theme-text/55">
+          {STRINGS.noSetupText}
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {successMsg && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+              {successMsg}
+            </div>
+          )}
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+
+            <DepartmentSelectorButtons
+              label={STRINGS.departmentLabel}
+              departments={activeDepartments}
+              selectedDepartmentId={departmentId}
+              onSelect={handleDepartmentChange}
+              accentClass="bg-purple-500 text-black border-purple-400"
+            />
+
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-theme-text">
+                {STRINGS.productLabel} ({rows.length})
+              </span>
+              <button
+                type="button"
+                onClick={handleAddRow}
+                disabled={rows.length >= departmentProducts.length}
+    	    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-purple-300/35 bg-purple-300/25 text-purple-300 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+              >
+                <FiPlus className="size-3.5" />
+                <span>{STRINGS.addRowBtn}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {rows.map((row, idx) => {
+                const otherSelectedIds = new Set(
+                  rows.filter((_, i) => i !== idx).map((r) => r.productId),
+                );
+                const availableOptions = departmentProducts.filter(
+                  (p) =>
+                    p._id === row.productId || !otherSelectedIds.has(p._id),
+                );
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
+                  >
+                    <select
+                      value={row.productId}
+                      onChange={(e) =>
+                        handleRowChange(idx, "productId", e.target.value)
+                      }
+                      className="flex-1 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                    >
+                      {availableOptions.map((p) => (
+                        <option
+                          key={p._id}
+                          value={p._id}
+                          className="bg-gray-900 text-white"
+                        >
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={row.qty}
+                      onChange={(e) =>
+                        handleRowChange(idx, "qty", e.target.value)
+                      }
+                      placeholder={STRINGS.qtyLabel}
+                      className="w-24 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRow(idx)}
+                      disabled={rows.length <= 1}
+                      className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
+                    >
+                      <FiTrash2 className="size-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              {!inline && onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={loading}
+                  className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
+                >
+                  {STRINGS.cancelBtn}
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex-1 py-2.5 rounded-xl bg-purple-500 text-xs font-bold text-black hover:opacity-90 active:scale-95 cursor-pointer transition-opacity shadow-md disabled:opacity-50"
+              >
+                {loading ? STRINGS.submitting : STRINGS.submitBtn}
+              </button>
+            </div>
+          </form>
+        )}
+    </>
+  );
+}
+
+export default function LogCarryoverModal({
+  isOpen,
+  departments,
+  products,
+  onClose,
+  onSuccess,
+}: LogCarryoverModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
@@ -174,150 +353,13 @@ export default function LogCarryoverModal({
             exit={{ scale: 0.95, opacity: 0 }}
             className="w-full max-w-lg rounded-3xl border border-theme-border/60 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl max-h-[80vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-theme-border/40">
-              <div>
-                <h3 className="text-base font-bold text-theme-text flex items-center gap-2">
-                  <FiArchive className="size-4 text-purple-400" />
-                  {STRINGS.modalTitle}
-                </h3>
-                <p className="text-xs text-theme-text/55 mt-0.5">
-                  {STRINGS.modalSubtitle}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
-              >
-                <FiX className="size-4" />
-              </button>
-            </div>
-
-            {activeDepartments.length === 0 || activeProducts.length === 0 ? (
-              <div className="py-10 text-center text-xs text-theme-text/55">
-                {STRINGS.noSetupText}
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-                {error && (
-                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
-                    {error}
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
-                    {STRINGS.departmentLabel}
-                  </label>
-                  <select
-                    value={departmentId}
-                    onChange={(e) => handleDepartmentChange(e.target.value)}
-                    className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs font-semibold text-theme-text focus:border-theme-accent focus:outline-none"
-                  >
-                    {activeDepartments.map((d) => (
-                      <option
-                        key={d._id}
-                        value={d._id}
-                        className="bg-gray-900 text-white"
-                      >
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-theme-text">
-                    {STRINGS.productLabel} ({rows.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddRow}
-                    disabled={rows.length >= departmentProducts.length}
-		    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-purple-300/35 bg-purple-300/25 text-purple-300 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-                  >
-                    <FiPlus className="size-3.5" />
-                    <span>{STRINGS.addRowBtn}</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {rows.map((row, idx) => {
-                    const otherSelectedIds = new Set(
-                      rows.filter((_, i) => i !== idx).map((r) => r.productId),
-                    );
-                    const availableOptions = departmentProducts.filter(
-                      (p) =>
-                        p._id === row.productId || !otherSelectedIds.has(p._id),
-                    );
-
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
-                      >
-                        <select
-                          value={row.productId}
-                          onChange={(e) =>
-                            handleRowChange(idx, "productId", e.target.value)
-                          }
-                          className="flex-1 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                        >
-                          {availableOptions.map((p) => (
-                            <option
-                              key={p._id}
-                              value={p._id}
-                              className="bg-gray-900 text-white"
-                            >
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
-
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={row.qty}
-                          onChange={(e) =>
-                            handleRowChange(idx, "qty", e.target.value)
-                          }
-                          placeholder={STRINGS.qtyLabel}
-                          className="w-24 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                        />
-
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRow(idx)}
-                          disabled={rows.length <= 1}
-                          className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
-                        >
-                          <FiTrash2 className="size-4" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={loading}
-                    className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
-                  >
-                    {STRINGS.cancelBtn}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 py-2.5 rounded-xl bg-purple-500 text-xs font-bold text-black hover:opacity-90 active:scale-95 cursor-pointer transition-opacity shadow-md disabled:opacity-50"
-                  >
-                    {loading ? STRINGS.submitting : STRINGS.submitBtn}
-                  </button>
-                </div>
-              </form>
-            )}
+            <LogCarryoverForm
+              departments={departments}
+              products={products}
+              onClose={onClose}
+              onSuccess={onSuccess}
+              resetSignal={isOpen}
+            />
           </motion.div>
         </div>
       )}
