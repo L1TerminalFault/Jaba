@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import type { DailyCarryoverDTO } from "@/types";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import SectionPopupModal from "./SectionPopupModal";
 import { MdOutlineInventory2, MdOutlineSchedule } from "react-icons/md";
 import { FiMaximize2, FiGrid } from "react-icons/fi";
@@ -142,11 +143,7 @@ export default function CarryOverCard({
                       </h4>
                       <span className="inline-flex items-center gap-1 text-[10px] text-theme-text/50 font-mono mt-0.5">
                         <MdOutlineSchedule className="size-3" />
-                        {item.expiresAt.toLocaleDateString()}{" "}
-                        {item.expiresAt.toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        {formatEthiopianDateString(item.expiresAt, true)}
                       </span>
                     </div>
 
