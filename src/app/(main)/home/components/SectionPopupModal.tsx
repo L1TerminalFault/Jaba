@@ -35,7 +35,7 @@ export default function SectionPopupModal({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="relative z-10 flex flex-col w-full max-w-6xl max-h-[88vh] rounded-3xl border border-theme-border/60 bg-theme-background/95 shadow-2xl backdrop-blur-2xl overflow-hidden"
+            className="relative z-10 flex flex-col w-full max-w-6xl max-h-[80vh] rounded-3xl border border-theme-border/60 bg-theme-background/95 shadow-2xl backdrop-blur-2xl overflow-hidden"
           >
             <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-theme-border/40">
               <div className="flex items-center gap-2.5 min-w-0">
