@@ -4,12 +4,17 @@ import { useEffect, useState, useCallback, useMemo, useTransition } from "react"
 import { useRouter } from "next/navigation";
 import {
   getTransactionsFeedAction,
+  listDepartmentsAction,
   voidTransactionAction,
   consumeDailyCarryoverAction,
   discardDailyCarryoverAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
-import type { SimpleReportEventDTO, SimpleReportType } from "@/types";
+import type {
+  DepartmentDTO,
+  SimpleReportEventDTO,
+  SimpleReportType,
+} from "@/types";
 import TransactionHeader from "./components/TransactionHeader";
 import TransactionFilters from "./components/TransactionFilters";
 import TransactionList from "./components/TransactionList";
@@ -31,6 +36,7 @@ export default function TransactionsPage() {
   const { permissions, isLoading: rbacLoading } = usePermissions();
 
   const [allItems, setAllItems] = useState<SimpleReportEventDTO[]>([]);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
   const [counts, setCounts] = useState({
     all: 0,
     purchases: 0,
@@ -39,6 +45,9 @@ export default function TransactionsPage() {
     carryovers: 0,
   });
   const [typeFilter, setTypeFilter] = useState<SimpleReportType | undefined>(
+    undefined,
+  );
+  const [departmentFilter, setDepartmentFilter] = useState<string | undefined>(
     undefined,
   );
   const [search, setSearch] = useState("");
@@ -53,10 +62,16 @@ export default function TransactionsPage() {
     if (rbacLoading || !permissions.canViewTransactions) return;
 
     setLoading(true);
-    const res = await getTransactionsFeedAction({ limit: 150 });
+    const [res, deptRes] = await Promise.all([
+      getTransactionsFeedAction({ limit: 150 }),
+      listDepartmentsAction({ isActive: true, limit: 100 }),
+    ]);
     if (res.success && res.data) {
       setAllItems(res.data.items);
       setCounts(res.data.counts);
+    }
+    if (deptRes.success && deptRes.data) {
+      setDepartments(deptRes.data.items);
     }
     setLoading(false);
   }, [rbacLoading, permissions.canViewTransactions]);
@@ -81,8 +96,18 @@ export default function TransactionsPage() {
   }, [fetchTransactions]);
 
   const filteredItems = useMemo(() => {
+    const selectedDept = departments.find((d) => d._id === departmentFilter);
     return allItems.filter((item) => {
       if (typeFilter && item.type !== typeFilter) return false;
+      if (departmentFilter) {
+        const matchesDeptId = item.departmentIds?.includes(departmentFilter);
+        const matchesDeptName =
+          selectedDept &&
+          item.departmentName
+            ?.toLowerCase()
+            .includes(selectedDept.name.toLowerCase());
+        if (!matchesDeptId && !matchesDeptName) return false;
+      }
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const matches =
@@ -96,7 +121,7 @@ export default function TransactionsPage() {
       }
       return true;
     });
-  }, [allItems, typeFilter, search]);
+  }, [allItems, typeFilter, departmentFilter, departments, search]);
 
   const handleVoid = (id: string, type: SimpleReportType) => {
     if (!window.confirm(STRINGS.voidConfirm)) return;
@@ -182,6 +207,9 @@ export default function TransactionsPage() {
       <TransactionFilters
         type={typeFilter}
         onTypeChange={setTypeFilter}
+        departments={departments}
+        departmentId={departmentFilter}
+        onDepartmentChange={setDepartmentFilter}
         search={search}
         onSearchChange={setSearch}
       />
