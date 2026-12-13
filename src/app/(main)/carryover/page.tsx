@@ -12,6 +12,7 @@ import {
   voidDailyCarryoverAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import type {
   CarryoverStatus,
   DailyCarryoverDTO,
@@ -305,7 +306,7 @@ export default function CarryoverPage() {
                     </span>
                     <span className="flex items-center gap-1 text-[11px] text-theme-text/50 font-mono">
                       <FiClock className="size-3" />
-                      Expires: {new Date(co.expiresAt).toLocaleString()}
+                      Expires: {formatEthiopianDateString(co.expiresAt, true)}
                     </span>
                   </div>
 
