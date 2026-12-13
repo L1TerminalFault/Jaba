@@ -183,7 +183,7 @@ export default function InventoryHeader({
                 key={tab.id}
                 type="button"
                 onClick={() => onOperationChange(tab.id)}
-                className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? "text-black shadow-md font-black"
                     : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
