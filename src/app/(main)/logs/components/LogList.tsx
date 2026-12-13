@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { SystemLogDTO } from "@/db/log-methods";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import {
   FiCheckCircle,
   FiAlertTriangle,
@@ -106,7 +107,7 @@ export default function LogList({
                     )}
 
                     <span className="text-[10px] text-theme-text/40 font-mono">
-                      {new Date(log.timestamp).toLocaleTimeString()}
+                      {formatEthiopianDateString(log.timestamp, true)}
                     </span>
                   </div>
 
