@@ -104,7 +104,7 @@ export default function TransactionFilters({
                     <motion.span
                       layoutId="transactionTypeTab"
                       transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                      className="absolute inset-0 rounded-xl bg-theme-accent shadow-[0_0_12px_rgba(245,158,11,0.4)]"
+                      className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_12px_rgba(245,158,11,0.4)]"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>
@@ -130,7 +130,7 @@ export default function TransactionFilters({
               <motion.span
                 layoutId="transactionDeptTab"
                 transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                className="absolute inset-0 rounded-xl bg-theme-accent shadow-[0_0_12px_rgba(245,158,11,0.4)]"
+                className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_12px_rgba(245,158,11,0.4)]"
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -156,7 +156,7 @@ export default function TransactionFilters({
                   <motion.span
                     layoutId="transactionDeptTab"
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-theme-accent shadow-[0_0_12px_rgba(245,158,11,0.4)]"
+                    className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_12px_rgba(245,158,11,0.4)]"
                   />
                 )}
                 <span className="relative z-10">{dept.name}</span>
