@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import type { WastedProductItemDTO } from "@/types";
+import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import SectionPopupModal from "./SectionPopupModal";
 import {
   FiTrash2,
@@ -61,10 +62,16 @@ export default function WastedProductsCard({
   const renderColumns = (inPopup: boolean) => {
     if (columns.length === 0) {
       return (
-        <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-300">
+	      <>
+        {/* <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-300">
           <FiCheckCircle className="size-4 text-emerald-400 shrink-0" />
           <span>{STRINGS.emptyText}</span>
+        </div> */}
+
+        <div className="py-8 text-center text-xs text-theme-text/45">
+          {STRINGS.emptyText}
         </div>
+	</>
       );
     }
 
@@ -94,7 +101,6 @@ export default function WastedProductsCard({
             <div className="space-y-2.5">
               {(inPopup ? col.items : col.items.slice(0, 6)).map((item) => {
                 const isExpired = item.sourceType === "EXPIRED_CARRYOVER";
-                const ts = new Date(item.timestamp);
 
                 return (
                   <div
@@ -120,7 +126,7 @@ export default function WastedProductsCard({
                       </h4>
                       <span className="inline-flex items-center gap-1 text-[10px] text-theme-text/45 font-mono mt-0.5">
                         <FiClock className="size-2.5" />
-                        {ts.toLocaleDateString()}
+                        {formatEthiopianDateString(item.timestamp)}
                       </span>
                     </div>
 
