@@ -47,6 +47,7 @@ export async function getTransactionsFeedAction(params?: {
           signedByFilter = undefined; // SuperAdmin sees all users' transactions
         } else if (perms.role === "admin") {
           allowedTypes = ["PURCHASE"];
+          signedByFilter = undefined; // Also admin sees all users' transactions
         } else if (perms.role === "storekeeper") {
           allowedTypes = ["DISPATCH"];
         } else if (perms.role === "producer") {
