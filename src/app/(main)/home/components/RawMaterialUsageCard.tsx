@@ -58,9 +58,15 @@ export default function RawMaterialUsageCard({
   const renderColumns = (inPopup: boolean) => {
     if (columns.length === 0) {
       return (
-        <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-theme-border/30 bg-theme-background/30 text-xs text-theme-text/55">
+	      <>
+        {/* <div className="flex items-center gap-3 py-4 px-4 rounded-2xl border border-theme-border/30 bg-theme-background/30 text-xs text-theme-text/55">
           <span>{STRINGS.emptyText}</span>
+        </div> */}
+
+        <div className="py-8 text-center text-xs text-theme-text/45">
+          {STRINGS.emptyText}
         </div>
+	</>
       );
     }
 
