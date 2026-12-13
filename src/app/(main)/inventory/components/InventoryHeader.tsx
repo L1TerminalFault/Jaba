@@ -198,7 +198,7 @@ export default function InventoryHeader({
                 )}
                 <span className="relative z-10 flex items-center gap-2">
                   <Icon className="size-4" />
-		  <div className="flex items-center gap-1">
+		  <div className="flex items-center gap-0.5">
                     <span>{tab.label.split("(")[0].trim()}</span>
 	            <span className="text-[9px]">({tab.label.split("(")[1].trim()}</span>
 		  </div>
@@ -211,51 +211,53 @@ export default function InventoryHeader({
 
       {/* 2 Tabs: Central Warehouse & Department Stock */}
       {/* Nasty but just to check if this is the super_admin, will be updated */}
-      {permissions.canViewLogs ? <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-xl max-w-lg">
-        <button
-          type="button"
-          onClick={() => handleTabClick("warehouse")}
-          className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === "warehouse"
-              ? "text-black shadow-md font-black"
-              : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
-          }`}
-        >
-          {activeTab === "warehouse" && (
-            <motion.span
-              layoutId="inventoryTab"
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_15px_rgba(245,158,11,0.4)]"
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-2">
-            <FiLayers className="size-4" />
-            <span>{STRINGS.tabWarehouse}</span>
-          </span>
-        </button>
+      {permissions.canViewLogs && (
+	<div className="flex items-center gap-2 p-1.5 rounded-2xl border border-theme-border/40 bg-theme-card/60 backdrop-blur-xl max-w-lg">
+          <button
+            type="button"
+            onClick={() => handleTabClick("warehouse")}
+            className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === "warehouse"
+                ? "text-black shadow-md font-black"
+                : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
+            }`}
+          >
+            {activeTab === "warehouse" && (
+              <motion.span
+                layoutId="inventoryTab"
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_15px_rgba(245,158,11,0.4)]"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2">
+              <FiLayers className="size-4" />
+              <span>{STRINGS.tabWarehouse}</span>
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => handleTabClick("departments")}
-          className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === "departments"
-              ? "text-black shadow-md font-black"
-              : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
-          }`}
-        >
-          {activeTab === "departments" && (
-            <motion.span
-              layoutId="inventoryTab"
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_15px_rgba(245,158,11,0.4)]"
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-2">
-            <FiGrid className="size-4" />
-            <span>{STRINGS.tabDepartments}</span>
-          </span>
-        </button>
-      </div> : null }
+          <button
+            type="button"
+            onClick={() => handleTabClick("departments")}
+            className={`relative flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === "departments"
+                ? "text-black shadow-md font-black"
+                : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.04]"
+            }`}
+          >
+            {activeTab === "departments" && (
+              <motion.span
+                layoutId="inventoryTab"
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute inset-0 rounded-xl bg-theme-accent //shadow-[0_0_15px_rgba(245,158,11,0.4)]"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2">
+              <FiGrid className="size-4" />
+              <span>{STRINGS.tabDepartments}</span>
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
