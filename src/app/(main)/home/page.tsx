@@ -8,6 +8,7 @@ import { usePermissions } from "@/lib/rbac-client";
 import type { DashboardSummaryDTO, DashboardTimeframeMode } from "@/types";
 import SummaryCards from "./components/SummaryCards";
 import PerformanceChart from "./components/PerformanceChart";
+import SoldProductsCard from "./components/SoldProductsCard";
 import RawMaterialUsageCard from "./components/RawMaterialUsageCard";
 import CarryOverCard from "./components/CarryOverCard";
 import WastedProductsCard from "./components/WastedProductsCard";
@@ -107,7 +108,7 @@ export default function HomePage() {
 
   const notificationWarningCount =
     (data?.wastedProducts?.length || 0) +
-    (data?.lowStockAlerts?.length || 0) +
+    (data?.lowStockAlerts?.filter((alt) => !alt.departmentName).length || 0) +
     (data?.dailyRawMaterialUsage?.filter((m) => m.isOverDailyBudget).length ||
       0);
 
@@ -178,13 +179,18 @@ export default function HomePage() {
 
           <PerformanceChart data={data} />
 
+          <SoldProductsCard
+            items={data.soldProducts || []}
+            departments={data.departments || []}
+          />
+
           <RawMaterialUsageCard
             items={data.dailyRawMaterialUsage || []}
             departments={data.departments || []}
           />
 
           <CarryOverCard
-            carryovers={data.activeCarryovers || []}
+            carryovers={data.activeCarryovers?.filter((carr) => carr.status !== "EXPIRED_DISCARDED") || []}
             departments={data.departments || []}
           />
 
@@ -194,7 +200,7 @@ export default function HomePage() {
           />
 
           <LowStockAlerts
-            alerts={data.lowStockAlerts || []}
+            alerts={data.lowStockAlerts?.filter((alt) => !alt.departmentName) || []}
             departments={data.departments || []}
           />
         </motion.div>
@@ -203,7 +209,7 @@ export default function HomePage() {
       <NotificationsDrawer
         isOpen={showNotifications}
         onClose={() => setShowNotifications(false)}
-        alerts={data?.lowStockAlerts || []}
+        alerts={data?.lowStockAlerts?.filter((alt) => !alt.departmentName) || []}
         materialUsage={data?.dailyRawMaterialUsage || []}
         wastedProducts={data?.wastedProducts || []}
       />
