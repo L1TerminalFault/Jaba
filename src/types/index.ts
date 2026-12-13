@@ -219,6 +219,13 @@ export interface DailyCarryoverDTO {
   updatedAt: string;
 }
 
+export interface MonthlyReportExpenseDTO {
+  _id: string;
+  label: string;
+  amount: number;
+  createdAt: string;
+}
+
 export interface MonthlySummaryReportDTO {
   _id: string;
   year: number;
@@ -230,6 +237,8 @@ export interface MonthlySummaryReportDTO {
   totalProductionCOGS: number;
   carryoverConsumedValue: number;
   carryoverExpiredLoss: number;
+  extraExpenses?: MonthlyReportExpenseDTO[];
+  totalExtraExpenses?: number;
   netRealizedProfit: number;
   totalUnitsProduced: number;
   totalUnitsFailed: number;
@@ -476,6 +485,18 @@ export interface DailyRawMaterialUsageItem {
   estimatedDaysLeftAtTodayPace: number | null;
 }
 
+export interface SoldProductItemDTO {
+  productId: string;
+  productName: string;
+  departmentId: string;
+  departmentName: string;
+  producedQuantity: number;
+  carriedOutQuantity: number;
+  carryoverConsumedQuantity: number;
+  soldQuantity: number;
+  soldValue: number;
+}
+
 export interface DashboardSummaryDTO {
   timeframe: {
     viewMode: DashboardTimeframeMode;
@@ -511,6 +532,7 @@ export interface DashboardSummaryDTO {
   monthlyProductionCost: number;
   monthlyProfit: number;
   activeCarryovers: DailyCarryoverDTO[];
+  soldProducts: SoldProductItemDTO[];
   wastedProducts: WastedProductItemDTO[];
   dailyRawMaterialUsage: DailyRawMaterialUsageItem[];
   dailyChart: Array<{ date: string; revenue: number; cost: number; net: number }>;
@@ -574,6 +596,7 @@ export interface SimpleReportEventDTO {
   type: SimpleReportType;
   status: TransactionStatus | CarryoverStatus;
   departmentName?: string;
+  departmentIds?: string[];
   headline: string;
   summary: string;
   items: SimpleReportItemSummary[];
