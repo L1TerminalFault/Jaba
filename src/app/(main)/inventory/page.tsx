@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense, useCallback } from "react";
+import { useEffect, useState, Suspense, useCallback, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   listOutputProductsAction,
@@ -17,14 +17,21 @@ import type {
 } from "@/types";
 import InventoryHeader, {
   type InventoryTab,
+  type InventoryOperationTab,
 } from "./components/InventoryHeader";
 import MaterialStockList from "./components/MaterialStockList";
 import DepartmentFloorStockList from "./components/DepartmentFloorStockList";
 import QuickPurchaseModal from "./components/QuickPurchaseModal";
 import BatchPurchaseModal from "./components/BatchPurchaseModal";
-import BatchTransferModal from "./components/BatchTransferModal";
-import BatchProductionModal from "./components/BatchProductionModal";
-import LogCarryoverModal from "./components/LogCarryoverModal";
+import BatchTransferModal, {
+  BatchTransferForm,
+} from "./components/BatchTransferModal";
+import BatchProductionModal, {
+  BatchProductionForm,
+} from "./components/BatchProductionModal";
+import LogCarryoverModal, {
+  LogCarryoverForm,
+} from "./components/LogCarryoverModal";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
@@ -61,6 +68,26 @@ function InventoryContent() {
   const [showBatchTransfer, setShowBatchTransfer] = useState(false);
   const [showBatchProduction, setShowBatchProduction] = useState(false);
   const [showLogCarryover, setShowLogCarryover] = useState(false);
+
+  const allowedOperations = useMemo<InventoryOperationTab[]>(() => {
+    const ops: InventoryOperationTab[] = [];
+    if (permissions.canDispatchMaterials) ops.push("issue");
+    if (permissions.canProduce) ops.push("produce");
+    if (permissions.canManageCarryover) ops.push("carryover");
+    return ops;
+  }, [
+    permissions.canDispatchMaterials,
+    permissions.canProduce,
+    permissions.canManageCarryover,
+  ]);
+
+  const [activeOperation, setActiveOperation] =
+    useState<InventoryOperationTab>("issue");
+
+  const effectiveOperation: InventoryOperationTab | undefined =
+    allowedOperations.includes(activeOperation)
+      ? activeOperation
+      : allowedOperations[0];
 
   const fetchData = useCallback(async () => {
     if (rbacLoading || !permissions.canViewInventory) return;
@@ -114,6 +141,8 @@ function InventoryContent() {
       <InventoryHeader
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        activeOperation={effectiveOperation}
+        onOperationChange={setActiveOperation}
         onOpenBatchPurchase={() => setShowBatchPurchase(true)}
         onOpenBatchTransfer={() => setShowBatchTransfer(true)}
         onOpenBatchProduction={() => setShowBatchProduction(true)}
@@ -127,18 +156,53 @@ function InventoryContent() {
             {STRINGS.loadingInventory}
           </p>
         </div>
-      ) : activeTab === "warehouse" ? (
-        <MaterialStockList
-          materials={materials}
-          onRecordPurchase={(mat) => {
-            if (permissions.canPurchaseRawMaterials) setPurchaseMaterial(mat);
-          }}
-        />
       ) : (
-        <DepartmentFloorStockList
-          floorStocks={floorStocks}
-          departments={departments}
-        />
+        <>
+          {effectiveOperation && (
+            <div className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-5 sm:p-6 backdrop-blur-xl shadow-xl">
+              {effectiveOperation === "issue" && (
+                <BatchTransferForm
+                  departments={departments}
+                  materials={materials}
+                  onSuccess={fetchData}
+                  inline
+                />
+              )}
+              {effectiveOperation === "produce" && (
+                <BatchProductionForm
+                  departments={departments}
+                  products={products}
+                  floorStocks={floorStocks}
+                  onSuccess={fetchData}
+                  inline
+                />
+              )}
+              {effectiveOperation === "carryover" && (
+                <LogCarryoverForm
+                  departments={departments}
+                  products={products}
+                  onSuccess={fetchData}
+                  inline
+                />
+              )}
+            </div>
+          )}
+      
+          {(!effectiveOperation || permissions.canViewLogs) &&
+            (activeTab === "warehouse" ? (
+              <MaterialStockList
+                materials={materials}
+                onRecordPurchase={(mat) => {
+                  if (permissions.canPurchaseRawMaterials) setPurchaseMaterial(mat);
+                }}
+              />
+            ) : (
+              <DepartmentFloorStockList
+                floorStocks={floorStocks}
+                departments={departments}
+              />
+            ))}
+        </>
       )}
 
       {permissions.canPurchaseRawMaterials && (
