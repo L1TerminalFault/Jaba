@@ -8,9 +8,17 @@
  * Note: "pcs" (1 piece) is always included automatically as the default unit.
  */
 export const units: Record<string, Record<string, number>> = {
-  Bread: {
-    Patra: 30,
-    Rack: 300,
+  "ዳቦ ባለ 15": {
+    "ፓትራ": 30,
+    "ጋሪ": 12 * 30,
+  },
+  "ዳቦ ባለ 25": {
+    "ፓትራ": 8,
+    "ጋሪ": 12 * 30,
+  },
+  "ዳቦ ባለ 30": {
+    "ፓትራ": 6,
+    "ጋሪ": 12 * 30,
   },
 };
 
