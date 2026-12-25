@@ -10,6 +10,10 @@ import {
   setProductPriceAction,
 } from "@/actions";
 import {
+  getProductionUnitsForProduct,
+  getProductionUnitFactor,
+} from "@/lib/production-units";
+import {
   FiSearch,
   FiPlus,
   FiTrash2,
@@ -36,6 +40,7 @@ const STRINGS = {
   nameLabel: "Product Name",
   namePlaceholder: "e.g., Signature Filter Coffee 250g",
   priceLabel: "Standard Selling Price (ETB)",
+  unitLabel: "መለኪያ (Unit)",
   recipeTitle: "Recipe Composition Ingredients",
   addIngredientBtn: "Add Ingredient",
   selectMaterial: "Select raw material...",
@@ -74,9 +79,14 @@ export default function ProductCatalogueList({
   // Modal form states
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
+  const [unitValue, setUnitValue] = useState("pcs");
   const [recipe, setRecipe] = useState<RecipeItemInput[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const unitOptions = getProductionUnitsForProduct(name);
+  const currentFactor = getProductionUnitFactor(unitValue, name);
+  const roundValue = (val: number) => Math.round(val * 10000) / 10000;
 
   const filtered = products.filter((p) =>
     p.name.toLowerCase().includes(search.toLowerCase().trim())
@@ -86,6 +96,7 @@ export default function ProductCatalogueList({
     setEditingProduct(null);
     setName("");
     setPrice("");
+    setUnitValue("pcs");
     setRecipe(
       rawMaterials.length > 0
         ? [{ rawMaterial: rawMaterials[0]._id, quantity: 10 }]
@@ -101,6 +112,7 @@ export default function ProductCatalogueList({
     setPrice(
       prod.currentPrice !== undefined ? String(prod.currentPrice) : ""
     );
+    setUnitValue("pcs");
     setRecipe(
       prod.recipe.map((ing) => ({
         rawMaterial:
@@ -117,7 +129,57 @@ export default function ProductCatalogueList({
   const closeModal = () => {
     setShowModal(false);
     setEditingProduct(null);
+    setUnitValue("pcs");
     setError(null);
+  };
+
+  const handleNameChange = (newName: string) => {
+    const nextOptions = getProductionUnitsForProduct(newName);
+    if (
+      unitValue !== "pcs" &&
+      !nextOptions.some((opt) => opt.value === unitValue)
+    ) {
+      const oldFactor = getProductionUnitFactor(unitValue, name);
+      if (price !== "") {
+        const parsedPrice = parseFloat(price);
+        if (Number.isFinite(parsedPrice) && parsedPrice >= 0) {
+          setPrice(String(roundValue(parsedPrice / oldFactor)));
+        }
+      }
+      setRecipe((prev) =>
+        prev.map((ing) => ({
+          ...ing,
+          quantity: Number.isFinite(ing.quantity)
+            ? roundValue(ing.quantity / oldFactor)
+            : ing.quantity,
+        }))
+      );
+      setUnitValue("pcs");
+    }
+    setName(newName);
+  };
+
+  const handleUnitChange = (newUnit: string) => {
+    const oldFactor = getProductionUnitFactor(unitValue, name);
+    const newFactor = getProductionUnitFactor(newUnit, name);
+    if (oldFactor !== newFactor) {
+      const ratio = newFactor / oldFactor;
+      if (price !== "") {
+        const parsedPrice = parseFloat(price);
+        if (Number.isFinite(parsedPrice) && parsedPrice >= 0) {
+          setPrice(String(roundValue(parsedPrice * ratio)));
+        }
+      }
+      setRecipe((prev) =>
+        prev.map((ing) => ({
+          ...ing,
+          quantity: Number.isFinite(ing.quantity)
+            ? roundValue(ing.quantity * ratio)
+            : ing.quantity,
+        }))
+      );
+    }
+    setUnitValue(newUnit);
   };
 
   const handleAddIngredient = () => {
@@ -169,10 +231,15 @@ export default function ProductCatalogueList({
     setLoading(true);
     setError(null);
 
+    const normalizedRecipe = recipe.map((ing) => ({
+      rawMaterial: ing.rawMaterial,
+      quantity: roundValue(Number(ing.quantity) / currentFactor),
+    }));
+
     if (editingProduct) {
       const updateRes = await updateOutputProductAction(editingProduct._id, {
         name: name.trim(),
-        recipe,
+        recipe: normalizedRecipe,
       });
 
       if (!updateRes.success) {
@@ -184,9 +251,10 @@ export default function ProductCatalogueList({
       if (price !== "") {
         const parsedPrice = parseFloat(price);
         if (!Number.isNaN(parsedPrice) && parsedPrice >= 0) {
+          const normalizedPrice = roundValue(parsedPrice / currentFactor);
           const priceRes = await setProductPriceAction(
             editingProduct._id,
-            parsedPrice
+            normalizedPrice
           );
           if (!priceRes.success) {
             setLoading(false);
@@ -202,10 +270,11 @@ export default function ProductCatalogueList({
       return;
     }
 
-    const initialPrice = price ? parseFloat(price) : undefined;
+    const initialPrice =
+      price !== "" ? roundValue(parseFloat(price) / currentFactor) : undefined;
     const res = await createOutputProductAction({
       name: name.trim(),
-      recipe,
+      recipe: normalizedRecipe,
       initialPrice,
     });
 
@@ -213,6 +282,7 @@ export default function ProductCatalogueList({
     if (res.success) {
       setName("");
       setPrice("");
+      setUnitValue("pcs");
       setRecipe([]);
       closeModal();
       onRefresh();
@@ -389,25 +459,67 @@ export default function ProductCatalogueList({
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                     placeholder={STRINGS.namePlaceholder}
                     className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
-                    {STRINGS.priceLabel}
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="e.g., 150"
-                    className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                  />
+                <div
+                  className={
+                    unitOptions.length > 1
+                      ? "grid grid-cols-1 sm:grid-cols-2 gap-3"
+                      : ""
+                  }
+                >
+                  <div>
+                    <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
+                      {STRINGS.priceLabel}
+                      {unitValue !== "pcs" && (
+                        <span className="ml-1 text-theme-accent font-normal">
+                          ({unitValue})
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      placeholder="e.g., 150"
+                      className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                    />
+                    {unitValue !== "pcs" && price !== "" && (
+                      <div className="text-[10px] font-mono text-theme-accent mt-1 px-1">
+                        → {roundValue((parseFloat(price) || 0) / currentFactor)}{" "}
+                        {STRINGS.currency} / pcs
+                      </div>
+                    )}
+                  </div>
+
+                  {unitOptions.length > 1 && (
+                    <div>
+                      <label className="text-[11px] font-semibold text-theme-text/70 block mb-1">
+                        {STRINGS.unitLabel}
+                      </label>
+                      <select
+                        value={unitValue}
+                        onChange={(e) => handleUnitChange(e.target.value)}
+                        className="w-full rounded-xl border border-theme-border/50 bg-theme-card/60 p-2.5 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                      >
+                        {unitOptions.map((opt) => (
+                          <option
+                            key={opt.value}
+                            value={opt.value}
+                            className="bg-gray-900 text-white"
+                          >
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 {/* Recipe Builder */}
@@ -415,6 +527,11 @@ export default function ProductCatalogueList({
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-theme-text">
                       {STRINGS.recipeTitle}
+                      {unitValue !== "pcs" && (
+                        <span className="ml-1.5 text-[10px] font-semibold text-theme-accent">
+                          ({unitValue})
+                        </span>
+                      )}
                     </label>
                     <button
                       type="button"
@@ -439,59 +556,74 @@ export default function ProductCatalogueList({
                           m._id === ing.rawMaterial ||
                           !otherSelectedIds.has(m._id)
                       );
+                      const selectedMat = rawMaterials.find(
+                        (m) => m._id === ing.rawMaterial
+                      );
 
                       return (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 p-2 rounded-xl border border-theme-border/40 bg-theme-card/40"
-                      >
-                        <select
-                          value={ing.rawMaterial}
-                          onChange={(e) =>
-                            handleIngredientChange(
-                              idx,
-                              "rawMaterial",
-                              e.target.value
-                            )
-                          }
-                          className="flex-1 rounded-lg border border-theme-border/50 bg-theme-background/60 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                        <div
+                          key={idx}
+                          className="space-y-1 p-2 rounded-xl border border-theme-border/40 bg-theme-card/40"
                         >
-                          {availableOptions.map((m) => (
-                            <option
-                              key={m._id}
-                              value={m._id}
-                              className="bg-gray-900 text-white"
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={ing.rawMaterial}
+                              onChange={(e) =>
+                                handleIngredientChange(
+                                  idx,
+                                  "rawMaterial",
+                                  e.target.value
+                                )
+                              }
+                              className="flex-1 rounded-lg border border-theme-border/50 bg-theme-background/60 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
                             >
-                              {m.name} ({m.unit})
-                            </option>
-                          ))}
-                        </select>
+                              {availableOptions.map((m) => (
+                                <option
+                                  key={m._id}
+                                  value={m._id}
+                                  className="bg-gray-900 text-white"
+                                >
+                                  {m.name} ({m.unit})
+                                </option>
+                              ))}
+                            </select>
 
-                        <input
-                          type="number"
-                          step="any"
-                          min="0.001"
-                          required
-                          value={ing.quantity}
-                          onChange={(e) =>
-                            handleIngredientChange(
-                              idx,
-                              "quantity",
-                              e.target.value
-                            )
-                          }
-                          placeholder={STRINGS.qtyPlaceholder}
-                          className="w-24 rounded-lg border border-theme-border/50 bg-theme-background/60 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                        />
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.001"
+                              required
+                              value={ing.quantity}
+                              onChange={(e) =>
+                                handleIngredientChange(
+                                  idx,
+                                  "quantity",
+                                  e.target.value
+                                )
+                              }
+                              placeholder={STRINGS.qtyPlaceholder}
+                              className="w-24 rounded-lg border border-theme-border/50 bg-theme-background/60 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                            />
 
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveIngredient(idx)}
-                          className="p-2 text-rose-400 hover:text-rose-300 cursor-pointer"
-                        >
-                          <FiTrash2 className="size-3.5" />
-                        </button>
-                      </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveIngredient(idx)}
+                              className="p-2 text-rose-400 hover:text-rose-300 cursor-pointer"
+                            >
+                              <FiTrash2 className="size-3.5" />
+                            </button>
+                          </div>
+
+                          {unitValue !== "pcs" && (
+                            <div className="text-[10px] font-mono text-theme-accent px-1">
+                              →{" "}
+                              {roundValue(
+                                (Number(ing.quantity) || 0) / currentFactor
+                              )}{" "}
+                              {selectedMat?.unit || ""} / pcs
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

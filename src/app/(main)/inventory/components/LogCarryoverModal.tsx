@@ -4,6 +4,10 @@ import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { DepartmentDTO, OutputProductDTO } from "@/types";
 import { createDailyCarryoverAction } from "@/actions";
+import {
+  getProductionUnitsForProduct,
+  convertProductionQtyToPieces,
+} from "@/lib/production-units";
 import DepartmentSelectorButtons from "./DepartmentSelectorButtons";
 import { FiPlus, FiTrash2, FiX, FiArchive } from "react-icons/fi";
 
@@ -18,6 +22,7 @@ const STRINGS = {
   addRowBtn: "ምርት መጨመሪያ (Add Product)",
   productLabel: "ምርት (Product)",
   qtyLabel: "የተረፈ ምርት ብዛት (Qty Carried)",
+  unitLabel: "መለኪያ (Unit)",
   submitBtn: "መመዝገቢያ (Log Carryover)",
   submitting: "Saving...",
   cancelBtn: "Cancel",
@@ -30,6 +35,7 @@ const STRINGS = {
 interface CarryoverRow {
   productId: string;
   qty: string;
+  unitValue: string;
 }
 
 interface LogCarryoverFormProps {
@@ -98,7 +104,11 @@ export function LogCarryoverForm({
         ? activeProducts.filter((p) => deptProdIds.has(p._id))
         : activeProducts;
     const list = candidates.length > 0 ? candidates : activeProducts;
-    setRows(list.length > 0 ? [{ productId: list[0]._id, qty: "1" }] : []);
+    setRows(
+      list.length > 0
+        ? [{ productId: list[0]._id, qty: "1", unitValue: "pcs" }]
+        : [],
+    );
   };
 
   useEffect(() => {
@@ -122,14 +132,21 @@ export function LogCarryoverForm({
         ? activeProducts.filter((p) => deptProdIds.has(p._id))
         : activeProducts;
     const list = candidates.length > 0 ? candidates : activeProducts;
-    setRows(list.length > 0 ? [{ productId: list[0]._id, qty: "1" }] : []);
+    setRows(
+      list.length > 0
+        ? [{ productId: list[0]._id, qty: "1", unitValue: "pcs" }]
+        : [],
+    );
   };
 
   const handleAddRow = () => {
     const usedIds = new Set(rows.map((r) => r.productId));
     const nextProd = departmentProducts.find((p) => !usedIds.has(p._id));
     if (!nextProd) return;
-    setRows((prev) => [...prev, { productId: nextProd._id, qty: "1" }]);
+    setRows((prev) => [
+      ...prev,
+      { productId: nextProd._id, qty: "1", unitValue: "pcs" },
+    ]);
   };
 
   const handleRemoveRow = (idx: number) => {
@@ -139,12 +156,16 @@ export function LogCarryoverForm({
 
   const handleRowChange = (
     idx: number,
-    field: "productId" | "qty",
+    field: "productId" | "qty" | "unitValue",
     val: string,
   ) => {
     setRows((prev) => {
       const next = [...prev];
-      next[idx] = { ...next[idx], [field]: val };
+      if (field === "productId") {
+        next[idx] = { ...next[idx], productId: val, unitValue: "pcs" };
+      } else {
+        next[idx] = { ...next[idx], [field]: val };
+      }
       return next;
     });
   };
@@ -157,7 +178,12 @@ export function LogCarryoverForm({
       [];
 
     for (const row of rows) {
-      const q = parseInt(row.qty, 10) || 0;
+      const prod = activeProducts.find((p) => p._id === row.productId);
+      const q = convertProductionQtyToPieces(
+        parseFloat(row.qty) || 0,
+        row.unitValue,
+        prod?.name,
+      );
       if (q < 1) {
         setError(STRINGS.invalidQtyError);
         return;
@@ -263,49 +289,105 @@ export function LogCarryoverForm({
                     p._id === row.productId || !otherSelectedIds.has(p._id),
                 );
 
+                const selectedProduct = departmentProducts.find(
+                  (p) => p._id === row.productId,
+                );
+                const unitOptions = getProductionUnitsForProduct(
+                  selectedProduct?.name,
+                );
+                const convertedPcs = convertProductionQtyToPieces(
+                  parseFloat(row.qty) || 0,
+                  row.unitValue,
+                  selectedProduct?.name,
+                );
+
                 return (
                   <div
                     key={idx}
-                    className="flex items-center gap-2 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
+                    className="space-y-1.5 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
                   >
-                    <select
-                      value={row.productId}
-                      onChange={(e) =>
-                        handleRowChange(idx, "productId", e.target.value)
-                      }
-                      className="flex-1 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                    >
-                      {availableOptions.map((p) => (
-                        <option
-                          key={p._id}
-                          value={p._id}
-                          className="bg-gray-900 text-white"
+                    <div className="flex flex-wrap sm:flex-nowrap items-end gap-2">
+                      <div className="flex-1 min-w-[140px]">
+                        <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                          {STRINGS.productLabel}
+                        </label>
+                        <select
+                          value={row.productId}
+                          onChange={(e) =>
+                            handleRowChange(idx, "productId", e.target.value)
+                          }
+                          className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
                         >
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
+                          {availableOptions.map((p) => (
+                            <option
+                              key={p._id}
+                              value={p._id}
+                              className="bg-gray-900 text-white"
+                            >
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      value={row.qty}
-                      onChange={(e) =>
-                        handleRowChange(idx, "qty", e.target.value)
-                      }
-                      placeholder={STRINGS.qtyLabel}
-                      className="w-24 rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                    />
+                      <div className="w-24 shrink-0">
+                        <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                          {STRINGS.qtyLabel}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          required
+                          value={row.qty}
+                          onChange={(e) =>
+                            handleRowChange(idx, "qty", e.target.value)
+                          }
+                          placeholder={STRINGS.qtyLabel}
+                          className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                        />
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRow(idx)}
-                      disabled={rows.length <= 1}
-                      className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
-                    >
-                      <FiTrash2 className="size-4" />
-                    </button>
+                      {unitOptions.length > 1 && (
+                        <div className="flex-1 sm:flex-none sm:w-32 min-w-[110px]">
+                          <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                            {STRINGS.unitLabel}
+                          </label>
+                          <select
+                            value={row.unitValue}
+                            onChange={(e) =>
+                              handleRowChange(idx, "unitValue", e.target.value)
+                            }
+                            className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                          >
+                            {unitOptions.map((opt) => (
+                              <option
+                                key={opt.value}
+                                value={opt.value}
+                                className="bg-gray-900 text-white"
+                              >
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(idx)}
+                        disabled={rows.length <= 1}
+                        className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer shrink-0"
+                      >
+                        <FiTrash2 className="size-4" />
+                      </button>
+                    </div>
+
+                    {row.unitValue !== "pcs" && (
+                      <div className="text-[10px] font-mono text-theme-accent px-1">
+                        → {convertedPcs.toLocaleString()} pcs
+                      </div>
+                    )}
                   </div>
                 );
               })}

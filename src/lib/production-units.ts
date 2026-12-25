@@ -28,20 +28,31 @@ export interface ProductionUnitOption {
   factor: number;
 }
 
-function findProductUnitMap(
-  productName?: string,
-): Record<string, number> | undefined {
+export function findProductUnitKey(productName?: string): string | undefined {
   if (!productName) return undefined;
   const trimmed = productName.trim();
   if (!trimmed) return undefined;
 
-  if (units[trimmed]) return units[trimmed];
+  if (units[trimmed]) return trimmed;
 
   const lower = trimmed.toLowerCase();
-  const matchedKey = Object.keys(units).find(
-    (k) => k.trim().toLowerCase() === lower,
-  );
+  return Object.keys(units).find((k) => k.trim().toLowerCase() === lower);
+}
+
+function findProductUnitMap(
+  productName?: string,
+): Record<string, number> | undefined {
+  const matchedKey = findProductUnitKey(productName);
   return matchedKey ? units[matchedKey] : undefined;
+}
+
+/**
+ * Returns all product names that have custom production unit conversions configured.
+ */
+export function getProductionUnitProductNames(): string[] {
+  return Object.keys(units).filter(
+    (name) => getProductionUnitsForProduct(name).length > 1,
+  );
 }
 
 /**
@@ -74,6 +85,18 @@ export function getProductionUnitsForProduct(
 }
 
 /**
+ * Returns the multiplier factor (pieces per 1 unit) for the given unit and product.
+ */
+export function getProductionUnitFactor(
+  unitValue: string,
+  productName?: string,
+): number {
+  const options = getProductionUnitsForProduct(productName);
+  const matched = options.find((opt) => opt.value === unitValue);
+  return matched ? matched.factor : 1;
+}
+
+/**
  * Converts a user-entered quantity in the selected production unit into integer pieces
  * for backend submission.
  */
@@ -83,8 +106,19 @@ export function convertProductionQtyToPieces(
   productName?: string,
 ): number {
   if (!Number.isFinite(qty) || qty <= 0) return 0;
-  const options = getProductionUnitsForProduct(productName);
-  const matched = options.find((opt) => opt.value === unitValue);
-  const factor = matched ? matched.factor : 1;
+  const factor = getProductionUnitFactor(unitValue, productName);
   return Math.round(qty * factor);
+}
+
+/**
+ * Converts a base piece quantity into the selected production unit.
+ */
+export function convertPiecesToProductionUnit(
+  pieces: number,
+  unitValue: string,
+  productName?: string,
+): number {
+  if (!Number.isFinite(pieces) || pieces === 0) return 0;
+  const factor = getProductionUnitFactor(unitValue, productName);
+  return Math.round((pieces / factor) * 10000) / 10000;
 }

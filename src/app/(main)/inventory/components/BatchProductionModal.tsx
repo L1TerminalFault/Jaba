@@ -13,7 +13,7 @@ import { formatWithAutoUnit } from "@/lib/units";
 import {
   getProductionUnitsForProduct,
   convertProductionQtyToPieces,
-} from "./production-units";
+} from "@/lib/production-units";
 import DepartmentSelectorButtons from "./DepartmentSelectorButtons";
 import { FiPlus, FiTrash2, FiX, FiPlay } from "react-icons/fi";
 
@@ -49,6 +49,7 @@ interface ProductionRow {
   qtyProduced: string;
   unitValue: string;
   qtyFailed: string;
+  failedUnitValue: string;
 }
 
 interface BatchProductionFormProps {
@@ -130,6 +131,7 @@ export function BatchProductionForm({
               qtyProduced: "10",
               unitValue: "pcs",
               qtyFailed: "0",
+              failedUnitValue: "pcs",
             },
           ]
         : [],
@@ -165,6 +167,7 @@ export function BatchProductionForm({
               qtyProduced: "10",
               unitValue: "pcs",
               qtyFailed: "0",
+              failedUnitValue: "pcs",
             },
           ]
         : [],
@@ -182,6 +185,7 @@ export function BatchProductionForm({
         qtyProduced: "10",
         unitValue: "pcs",
         qtyFailed: "0",
+        failedUnitValue: "pcs",
       },
     ]);
   };
@@ -193,13 +197,23 @@ export function BatchProductionForm({
 
   const handleRowChange = (
     index: number,
-    field: "productId" | "qtyProduced" | "unitValue" | "qtyFailed",
+    field:
+      | "productId"
+      | "qtyProduced"
+      | "unitValue"
+      | "qtyFailed"
+      | "failedUnitValue",
     value: string,
   ) => {
     setRows((prev) => {
       const next = [...prev];
       if (field === "productId") {
-        next[index] = { ...next[index], productId: value, unitValue: "pcs" };
+        next[index] = {
+          ...next[index],
+          productId: value,
+          unitValue: "pcs",
+          failedUnitValue: "pcs",
+        };
       } else {
         next[index] = { ...next[index], [field]: value };
       }
@@ -247,7 +261,14 @@ export function BatchProductionForm({
           prod?.name,
         ),
       );
-      const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
+      const qFail = Math.max(
+        0,
+        convertProductionQtyToPieces(
+          parseFloat(row.qtyFailed) || 0,
+          row.failedUnitValue,
+          prod?.name,
+        ),
+      );
       const totalUnits = qProd + qFail;
       if (!prod || totalUnits <= 0) continue;
 
@@ -301,7 +322,14 @@ export function BatchProductionForm({
           prod?.name,
         ),
       );
-      const qFail = Math.max(0, parseInt(row.qtyFailed, 10) || 0);
+      const qFail = Math.max(
+        0,
+        convertProductionQtyToPieces(
+          parseFloat(row.qtyFailed) || 0,
+          row.failedUnitValue,
+          prod?.name,
+        ),
+      );
       if (qProd + qFail < 1) {
         setError(STRINGS.invalidQtyError);
         return;
@@ -420,14 +448,19 @@ export function BatchProductionForm({
                       row.unitValue,
                       selectedProduct?.name,
                     );
+                    const convertedFailedPcs = convertProductionQtyToPieces(
+                      parseFloat(row.qtyFailed) || 0,
+                      row.failedUnitValue,
+                      selectedProduct?.name,
+                    );
 
                     return (
                       <div
                         key={idx}
-                        className="space-y-1.5 p-2.5 rounded-2xl border border-theme-border/40 bg-theme-card/45"
+                        className="space-y-2.5 p-3 rounded-2xl border border-theme-border/40 bg-theme-card/45"
                       >
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                          <div className="sm:col-span-4">
+                        <div className="flex items-end gap-2">
+                          <div className="flex-1 min-w-0">
                             <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
                               {STRINGS.productLabel}
                             </label>
@@ -450,86 +483,136 @@ export function BatchProductionForm({
                             </select>
                           </div>
 
-			  <div className="flex gap-2 sm:col-span-5">
-                            <div className="flex-1">
-                              <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                                {STRINGS.qtyProducedLabel}
-                              </label>
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                required
-                                value={row.qtyProduced}
-                                onChange={(e) =>
-                                  handleRowChange(
-                                    idx,
-                                    "qtyProduced",
-                                    e.target.value,
-                                  )
-                                }
-                                className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                              />
-                            </div>
-
-			    {unitOptions.length > 1 && (
-		              <div className="flex-1">
-                                <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
-                                  {STRINGS.unitLabel}
-                                </label>
-                                <select
-                                  value={row.unitValue}
-                                  onChange={(e) =>
-                                    handleRowChange(idx, "unitValue", e.target.value)
-                                  }
-                                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                                >
-                                  {unitOptions.map((opt) => (
-                                    <option
-                                      key={opt.value}
-                                      value={opt.value}
-                                      className="bg-gray-900 text-white"
-                                    >
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                            </div>
-		            )}
-			  </div>
-
-                          <div className="sm:col-span-2">
-                            <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
-                              {STRINGS.qtyFailedLabel}
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              value={row.qtyFailed}
-                              onChange={(e) =>
-                                handleRowChange(idx, "qtyFailed", e.target.value)
-                              }
-                              className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveRow(idx)}
-                              disabled={rows.length <= 1}
-                              className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer"
-                            >
-                              <FiTrash2 className="size-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRow(idx)}
+                            disabled={rows.length <= 1}
+                            className="p-2 text-rose-400 hover:text-rose-300 disabled:opacity-30 cursor-pointer shrink-0"
+                          >
+                            <FiTrash2 className="size-4" />
+                          </button>
                         </div>
 
-                        {row.unitValue !== "pcs" && (
-                          <div className="text-[10px] font-mono text-theme-accent px-1">
-                            → {convertedPcs.toLocaleString()} pcs
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="space-y-1">
+                            <div className="flex gap-2">
+                              <div className="flex-1 min-w-0">
+                                <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                                  {STRINGS.qtyProducedLabel}
+                                </label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  required
+                                  value={row.qtyProduced}
+                                  onChange={(e) =>
+                                    handleRowChange(
+                                      idx,
+                                      "qtyProduced",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                                />
+                              </div>
+
+                              {unitOptions.length > 1 && (
+                                <div className="flex-1 min-w-0">
+                                  <label className="text-[10px] font-semibold text-theme-text/60 block mb-1">
+                                    {STRINGS.unitLabel}
+                                  </label>
+                                  <select
+                                    value={row.unitValue}
+                                    onChange={(e) =>
+                                      handleRowChange(
+                                        idx,
+                                        "unitValue",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                                  >
+                                    {unitOptions.map((opt) => (
+                                      <option
+                                        key={opt.value}
+                                        value={opt.value}
+                                        className="bg-gray-900 text-white"
+                                      >
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+
+                            {row.unitValue !== "pcs" && (
+                              <div className="text-[10px] font-mono text-theme-accent px-1">
+                                → {convertedPcs.toLocaleString()} pcs
+                              </div>
+                            )}
                           </div>
-                        )}
+
+                          <div className="space-y-1">
+                            <div className="flex gap-2">
+                              <div className="flex-1 min-w-0">
+                                <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
+                                  {STRINGS.qtyFailedLabel}
+                                </label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={row.qtyFailed}
+                                  onChange={(e) =>
+                                    handleRowChange(
+                                      idx,
+                                      "qtyFailed",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                                />
+                              </div>
+
+                              {unitOptions.length > 1 && (
+                                <div className="flex-1 min-w-0">
+                                  <label className="text-[10px] font-semibold text-rose-300/80 block mb-1">
+                                    {STRINGS.unitLabel}
+                                  </label>
+                                  <select
+                                    value={row.failedUnitValue}
+                                    onChange={(e) =>
+                                      handleRowChange(
+                                        idx,
+                                        "failedUnitValue",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="w-full rounded-xl border border-theme-border/50 bg-theme-background/70 p-2 text-xs text-theme-text focus:border-theme-accent focus:outline-none"
+                                  >
+                                    {unitOptions.map((opt) => (
+                                      <option
+                                        key={opt.value}
+                                        value={opt.value}
+                                        className="bg-gray-900 text-white"
+                                      >
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+
+                            {row.failedUnitValue !== "pcs" && (
+                              <div className="text-[10px] font-mono text-rose-300 px-1">
+                                → {convertedFailedPcs.toLocaleString()} pcs
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
