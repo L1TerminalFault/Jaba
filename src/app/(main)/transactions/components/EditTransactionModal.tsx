@@ -148,10 +148,16 @@ export default function EditTransactionModal({
       setMaterials(matList);
       setProducts(prodList);
 
-      if (!detailRes.success || !detailRes.data) {
+      if (!detailRes.success) {
         setError(detailRes.error || "Failed to load transaction.");
         setLoading(false);
         return;
+      }
+
+      if (!detailRes.data) {
+	setError("Failed to load transaction.");
+	setLoading(false);
+	return;
       }
 
       const detail = detailRes.data;

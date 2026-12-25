@@ -3280,7 +3280,7 @@ export async function isPurchaseLockedByTransfer(
     new Set(
       purchase.materials
         .map((m) => extractObjectIdString(m.material))
-        .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id)),
+        .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id || "")),
     ),
   ).map((id) => new mongoose.Types.ObjectId(id));
   if (matIds.length === 0) return false;
@@ -3311,7 +3311,7 @@ export async function isDispatchLockedByProduction(
       new Set(
         alloc.materials
           .map((m) => extractObjectIdString(m.rawMaterial))
-          .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id)),
+          .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id || "")),
       ),
     ).map((id) => new mongoose.Types.ObjectId(id));
     if (deptId && mongoose.Types.ObjectId.isValid(deptId) && matIds.length > 0) {
