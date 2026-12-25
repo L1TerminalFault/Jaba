@@ -6,6 +6,7 @@ import {
   getProductionAnalytics,
   generateMonthlySummaryReport,
   listMonthlySummaryReports,
+  deleteMonthlySummaryReportPeriod,
   resetOperationalDataForNewMonth,
   addMonthlyReportExpense,
   removeMonthlyReportExpense,
@@ -258,6 +259,40 @@ export async function removeMonthlyReportExpenseAction(input: {
       error instanceof Error
         ? error.message
         : "Failed to remove expense from monthly report.";
+    return { success: false, error: message };
+  }
+}
+
+export async function deleteMonthlyReportAction(input: {
+  year: number;
+  month: number;
+}): Promise<
+  ActionResult<{ year: number; month: number; deletedCount: number }>
+> {
+  try {
+    const data = await logger.track(
+      "ACTION:REPORTS",
+      "deleteMonthlyReportAction",
+      input,
+      async () => {
+        await assertPermission("canViewReports", "deleteMonthlyReportAction");
+        const result = await deleteMonthlySummaryReportPeriod(input);
+        revalidatePath("/reports");
+        return result;
+      },
+    );
+
+    const monthLabel = `${getEthiopianMonthName(data.month)} ${data.year}`;
+    return {
+      success: true,
+      data,
+      message: `Saved monthly report for ${monthLabel} has been removed.`,
+    };
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to remove monthly report.";
     return { success: false, error: message };
   }
 }

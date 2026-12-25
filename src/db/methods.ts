@@ -1104,6 +1104,12 @@ export async function voidRawMaterialTransaction(
       );
     }
 
+    if (await isPurchaseLockedByTransfer(tx, session)) {
+      throw new ValidationError(
+        "Cannot void purchase: one or more materials have already been transferred after this purchase.",
+      );
+    }
+
     for (const item of tx.materials) {
       const qtyToRevert = item.quantityBought;
       const matId = item.material;
@@ -1447,6 +1453,12 @@ export async function voidMaterialDispatch(
     if (dispatch.status !== "COMPLETED") {
       throw new ValidationError(
         `Cannot void material dispatch with status "${dispatch.status}".`,
+      );
+    }
+
+    if (await isDispatchLockedByProduction(dispatch, session)) {
+      throw new ValidationError(
+        "Cannot void transfer: one or more transferred materials have already been used in production after this transfer.",
       );
     }
 
@@ -3245,6 +3257,773 @@ export async function getProductionAnalytics(params?: {
   };
 }
 
+function extractObjectIdString(ref: unknown): string | undefined {
+  if (!ref) return undefined;
+  if (typeof ref === "string") return ref;
+  if (typeof ref === "object" && ref !== null) {
+    if ("_id" in ref && (ref as { _id?: unknown })._id) {
+      return String((ref as { _id: unknown })._id);
+    }
+    if ("toString" in ref && typeof (ref as { toString: () => string }).toString === "function") {
+      const s = (ref as { toString: () => string }).toString();
+      if (s && s !== "[object Object]") return s;
+    }
+  }
+  return undefined;
+}
+
+export async function isPurchaseLockedByTransfer(
+  purchase: { createdAt: Date; materials: Array<{ material: unknown }> },
+  session?: mongoose.ClientSession,
+): Promise<boolean> {
+  const matIds = Array.from(
+    new Set(
+      purchase.materials
+        .map((m) => extractObjectIdString(m.material))
+        .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id)),
+    ),
+  ).map((id) => new mongoose.Types.ObjectId(id));
+  if (matIds.length === 0) return false;
+
+  const query = MaterialDispatch.exists({
+    status: "COMPLETED",
+    createdAt: { $gt: purchase.createdAt },
+    "allocations.materials.rawMaterial": { $in: matIds },
+  });
+  const found = session ? await query.session(session) : await query;
+  return Boolean(found);
+}
+
+export async function isDispatchLockedByProduction(
+  dispatch: {
+    createdAt: Date;
+    allocations: Array<{
+      department: unknown;
+      materials: Array<{ rawMaterial: unknown }>;
+    }>;
+  },
+  session?: mongoose.ClientSession,
+): Promise<boolean> {
+  const orClauses: Array<Record<string, unknown>> = [];
+  for (const alloc of dispatch.allocations) {
+    const deptId = extractObjectIdString(alloc.department);
+    const matIds = Array.from(
+      new Set(
+        alloc.materials
+          .map((m) => extractObjectIdString(m.rawMaterial))
+          .filter((id): id is string => Boolean(id) && mongoose.Types.ObjectId.isValid(id)),
+      ),
+    ).map((id) => new mongoose.Types.ObjectId(id));
+    if (deptId && mongoose.Types.ObjectId.isValid(deptId) && matIds.length > 0) {
+      orClauses.push({
+        department: new mongoose.Types.ObjectId(deptId),
+        "products.materialUsage.rawMaterial": { $in: matIds },
+      });
+    }
+  }
+  if (orClauses.length === 0) return false;
+
+  const query = ProductionEntry.exists({
+    status: "COMPLETED",
+    createdAt: { $gt: dispatch.createdAt },
+    $or: orClauses,
+  });
+  const found = session ? await query.session(session) : await query;
+  return Boolean(found);
+}
+
+export async function updateRawMaterialTransaction(
+  input: {
+    id: string;
+    materials: Array<{
+      material: string;
+      quantityBought: number;
+      unitPrice?: number;
+    }>;
+    note?: string;
+  },
+  options?: { requireSignedBy?: string },
+): Promise<RawMaterialTransactionDTO> {
+  if (!mongoose.Types.ObjectId.isValid(input.id)) {
+    throw new ValidationError("Invalid transaction ID.");
+  }
+  if (!input.materials || input.materials.length === 0) {
+    throw new ValidationError("At least one raw material item is required.");
+  }
+
+  return await withTransaction(async (session) => {
+    const tx = await RawMaterialTransaction.findById(input.id).session(session);
+    if (!tx) {
+      throw new NotFoundError(
+        `Raw material transaction "${input.id}" not found.`,
+      );
+    }
+    if (
+      options?.requireSignedBy &&
+      tx.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only edit purchase transactions that you created.",
+      );
+    }
+    if (tx.status !== "COMPLETED") {
+      throw new ValidationError(
+        `Cannot edit transaction with status "${tx.status}".`,
+      );
+    }
+    if (await isPurchaseLockedByTransfer(tx, session)) {
+      throw new ValidationError(
+        "Cannot edit purchase: one or more materials have already been transferred after this purchase.",
+      );
+    }
+
+    const oldQtyByMat = new Map<string, number>();
+    const oldPriceByMat = new Map<string, number>();
+    for (const m of tx.materials) {
+      const matId = m.material.toString();
+      oldQtyByMat.set(matId, (oldQtyByMat.get(matId) || 0) + m.quantityBought);
+      oldPriceByMat.set(matId, decimalToNumber(m.unitPrice));
+    }
+
+    const newQtyByMat = new Map<string, number>();
+    const itemsSnapshot: Array<{
+      material: mongoose.Types.ObjectId;
+      quantityBought: number;
+      unitPrice: mongoose.Types.Decimal128;
+    }> = [];
+
+    for (const item of input.materials) {
+      if (!mongoose.Types.ObjectId.isValid(item.material)) {
+        throw new ValidationError(`Invalid raw material ID: "${item.material}".`);
+      }
+      const qty = Number(item.quantityBought);
+      if (!Number.isFinite(qty) || qty < 0.0001) {
+        throw new ValidationError("Quantity bought must be greater than 0.");
+      }
+
+      const matDoc = await RawMaterial.findById(item.material).session(session);
+      if (!matDoc) {
+        throw new NotFoundError(`Raw material "${item.material}" not found.`);
+      }
+
+      let priceNum = item.unitPrice;
+      if (priceNum === undefined || priceNum === null) {
+        if (oldPriceByMat.has(item.material)) {
+          priceNum = oldPriceByMat.get(item.material)!;
+        } else {
+          const defaultPriceDoc = await RawMaterialPrice.findOne({
+            rawMaterial: item.material,
+          }).session(session);
+          if (!defaultPriceDoc) {
+            throw new ValidationError(
+              `No unitPrice provided and no default price configured for "${matDoc.name}".`,
+            );
+          }
+          priceNum = decimalToNumber(defaultPriceDoc.unitPrice);
+        }
+      }
+      if (!Number.isFinite(priceNum) || priceNum < 0) {
+        throw new ValidationError("Unit price cannot be negative.");
+      }
+
+      itemsSnapshot.push({
+        material: new mongoose.Types.ObjectId(item.material),
+        quantityBought: qty,
+        unitPrice: mongoose.Types.Decimal128.fromString(priceNum.toString()),
+      });
+      newQtyByMat.set(item.material, (newQtyByMat.get(item.material) || 0) + qty);
+    }
+
+    const allMatIds = new Set([...oldQtyByMat.keys(), ...newQtyByMat.keys()]);
+    const decrements: Array<{ matId: string; amount: number }> = [];
+    const increments: Array<{ matId: string; amount: number }> = [];
+    for (const matId of allMatIds) {
+      const delta = (newQtyByMat.get(matId) || 0) - (oldQtyByMat.get(matId) || 0);
+      if (delta < -0.00001) decrements.push({ matId, amount: -delta });
+      else if (delta > 0.00001) increments.push({ matId, amount: delta });
+    }
+
+    for (const dec of decrements) {
+      const updated = await RawMaterialStock.findOneAndUpdate(
+        { rawMaterial: dec.matId, quantity: { $gte: dec.amount } },
+        { $inc: { quantity: -dec.amount } },
+        { session, new: true },
+      );
+      if (!updated) {
+        const cur = await RawMaterialStock.findOne({ rawMaterial: dec.matId }).session(session);
+        const matDoc = await RawMaterial.findById(dec.matId).session(session);
+        throw new InsufficientStockError(
+          `Cannot reduce purchase: Central Warehouse only has ${cur?.quantity ?? 0} ${matDoc?.unit || ""} of "${matDoc?.name || "material"}" (needs to deduct ${dec.amount}).`,
+        );
+      }
+    }
+
+    for (const inc of increments) {
+      await RawMaterialStock.findOneAndUpdate(
+        { rawMaterial: inc.matId },
+        { $inc: { quantity: inc.amount } },
+        { upsert: true, session, new: true, setDefaultsOnInsert: true },
+      );
+    }
+
+    tx.materials = itemsSnapshot as unknown as typeof tx.materials;
+    if (input.note !== undefined) {
+      tx.note = input.note.trim() || undefined;
+    }
+    await tx.save({ session });
+
+    const populated = await RawMaterialTransaction.findById(tx._id)
+      .populate("materials.material")
+      .session(session)
+      .lean();
+    const plain = toPlainObject<RawMaterialTransactionDTO>(populated);
+    plain.totalCost = plain.materials.reduce(
+      (sum, m) => sum + m.quantityBought * m.unitPrice,
+      0,
+    );
+    return plain;
+  });
+}
+
+export async function updateMaterialDispatch(
+  input: {
+    id: string;
+    allocations: Array<{
+      department: string;
+      materials: Array<{
+        rawMaterial: string;
+        quantityIssued: number;
+      }>;
+    }>;
+    note?: string;
+  },
+  options?: { requireSignedBy?: string },
+): Promise<MaterialDispatchDTO> {
+  if (!mongoose.Types.ObjectId.isValid(input.id)) {
+    throw new ValidationError("Invalid material dispatch ID.");
+  }
+  if (!input.allocations || input.allocations.length === 0) {
+    throw new ValidationError("At least one department allocation is required.");
+  }
+
+  return await withTransaction(async (session) => {
+    const dispatch = await MaterialDispatch.findById(input.id).session(session);
+    if (!dispatch) {
+      throw new NotFoundError(`Material dispatch "${input.id}" not found.`);
+    }
+    if (
+      options?.requireSignedBy &&
+      dispatch.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only edit material transfers that you created.",
+      );
+    }
+    if (dispatch.status !== "COMPLETED") {
+      throw new ValidationError(
+        `Cannot edit material dispatch with status "${dispatch.status}".`,
+      );
+    }
+    if (await isDispatchLockedByProduction(dispatch, session)) {
+      throw new ValidationError(
+        "Cannot edit transfer: one or more transferred materials have already been used in production after this transfer.",
+      );
+    }
+
+    const oldFloorQty = new Map<string, number>();
+    const oldWarehouseOut = new Map<string, number>();
+    const oldUnitCost = new Map<string, number>();
+
+    for (const alloc of dispatch.allocations) {
+      const dId = alloc.department.toString();
+      for (const m of alloc.materials) {
+        const mId = m.rawMaterial.toString();
+        const key = `${dId}:${mId}`;
+        oldFloorQty.set(key, (oldFloorQty.get(key) || 0) + m.quantityIssued);
+        oldWarehouseOut.set(mId, (oldWarehouseOut.get(mId) || 0) + m.quantityIssued);
+        oldUnitCost.set(key, decimalToNumber(m.unitCost));
+      }
+    }
+
+    const newFloorQty = new Map<string, number>();
+    const newWarehouseOut = new Map<string, number>();
+    const allocationsSnapshot: Array<{
+      department: mongoose.Types.ObjectId;
+      materials: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityIssued: number;
+        unitCost: mongoose.Types.Decimal128;
+      }>;
+    }> = [];
+
+    for (const alloc of input.allocations) {
+      if (!mongoose.Types.ObjectId.isValid(alloc.department)) {
+        throw new ValidationError(`Invalid department ID: "${alloc.department}".`);
+      }
+      if (!alloc.materials || alloc.materials.length === 0) {
+        throw new ValidationError(
+          "Each department allocation must include at least one material.",
+        );
+      }
+
+      const deptDoc = await Department.findById(alloc.department).session(session);
+      if (!deptDoc) {
+        throw new NotFoundError(`Department "${alloc.department}" not found.`);
+      }
+
+      const matSnaps: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityIssued: number;
+        unitCost: mongoose.Types.Decimal128;
+      }> = [];
+
+      for (const m of alloc.materials) {
+        if (!mongoose.Types.ObjectId.isValid(m.rawMaterial)) {
+          throw new ValidationError(`Invalid raw material ID: "${m.rawMaterial}".`);
+        }
+        const qty = Number(m.quantityIssued);
+        if (!Number.isFinite(qty) || qty < 0.0001) {
+          throw new ValidationError("Quantity issued must be greater than 0.");
+        }
+
+        const matDoc = await RawMaterial.findById(m.rawMaterial).session(session);
+        if (!matDoc) {
+          throw new NotFoundError(`Raw material "${m.rawMaterial}" not found.`);
+        }
+
+        const key = `${alloc.department}:${m.rawMaterial}`;
+        let costNum: number;
+        if (oldUnitCost.has(key)) {
+          costNum = oldUnitCost.get(key)!;
+        } else {
+          const priceDoc = await RawMaterialPrice.findOne({
+            rawMaterial: m.rawMaterial,
+          }).session(session);
+          costNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
+        }
+
+        matSnaps.push({
+          rawMaterial: new mongoose.Types.ObjectId(m.rawMaterial),
+          quantityIssued: qty,
+          unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
+        });
+        newFloorQty.set(key, (newFloorQty.get(key) || 0) + qty);
+        newWarehouseOut.set(m.rawMaterial, (newWarehouseOut.get(m.rawMaterial) || 0) + qty);
+      }
+
+      allocationsSnapshot.push({
+        department: new mongoose.Types.ObjectId(alloc.department),
+        materials: matSnaps,
+      });
+    }
+
+    const allFloorKeys = new Set([...oldFloorQty.keys(), ...newFloorQty.keys()]);
+    for (const key of allFloorKeys) {
+      const delta = (newFloorQty.get(key) || 0) - (oldFloorQty.get(key) || 0);
+      if (delta < -0.00001) {
+        const [dId, mId] = key.split(":");
+        const deduct = -delta;
+        const updated = await ProductionFloorStock.findOneAndUpdate(
+          { department: dId, rawMaterial: mId, quantity: { $gte: deduct } },
+          { $inc: { quantity: -deduct } },
+          { session, new: true },
+        );
+        if (!updated) {
+          const cur = await ProductionFloorStock.findOne({
+            department: dId,
+            rawMaterial: mId,
+          }).session(session);
+          const deptDoc = await Department.findById(dId).session(session);
+          const matDoc = await RawMaterial.findById(mId).session(session);
+          throw new InsufficientStockError(
+            `Cannot reduce transfer: "${deptDoc?.name || "Department"}" only has ${cur?.quantity ?? 0} ${matDoc?.unit || ""} of "${matDoc?.name || "material"}" on floor.`,
+          );
+        }
+      }
+    }
+
+    const allMatIds = new Set([...oldWarehouseOut.keys(), ...newWarehouseOut.keys()]);
+    for (const mId of allMatIds) {
+      const deltaOut = (newWarehouseOut.get(mId) || 0) - (oldWarehouseOut.get(mId) || 0);
+      if (deltaOut > 0.00001) {
+        const updated = await RawMaterialStock.findOneAndUpdate(
+          { rawMaterial: mId, quantity: { $gte: deltaOut } },
+          { $inc: { quantity: -deltaOut } },
+          { session, new: true },
+        );
+        if (!updated) {
+          const cur = await RawMaterialStock.findOne({ rawMaterial: mId }).session(session);
+          const matDoc = await RawMaterial.findById(mId).session(session);
+          throw new InsufficientStockError(
+            `Insufficient Central Warehouse stock for "${matDoc?.name || "material"}": needs ${deltaOut} more ${matDoc?.unit || ""}, only ${cur?.quantity ?? 0} available.`,
+          );
+        }
+      }
+    }
+
+    for (const key of allFloorKeys) {
+      const delta = (newFloorQty.get(key) || 0) - (oldFloorQty.get(key) || 0);
+      if (delta > 0.00001) {
+        const [dId, mId] = key.split(":");
+        await ProductionFloorStock.findOneAndUpdate(
+          { department: dId, rawMaterial: mId },
+          { $inc: { quantity: delta } },
+          { upsert: true, session, new: true, setDefaultsOnInsert: true },
+        );
+      }
+    }
+
+    for (const mId of allMatIds) {
+      const deltaOut = (newWarehouseOut.get(mId) || 0) - (oldWarehouseOut.get(mId) || 0);
+      if (deltaOut < -0.00001) {
+        await RawMaterialStock.findOneAndUpdate(
+          { rawMaterial: mId },
+          { $inc: { quantity: -deltaOut } },
+          { upsert: true, session, new: true, setDefaultsOnInsert: true },
+        );
+      }
+    }
+
+    dispatch.allocations = allocationsSnapshot as unknown as typeof dispatch.allocations;
+    if (input.note !== undefined) {
+      dispatch.note = input.note.trim() || undefined;
+    }
+    await dispatch.save({ session });
+
+    const populated = await MaterialDispatch.findById(dispatch._id)
+      .populate("allocations.department")
+      .populate("allocations.materials.rawMaterial")
+      .session(session)
+      .lean();
+    const plain = toPlainObject<MaterialDispatchDTO>(populated);
+    plain.totalDispatchedCost = plain.allocations.reduce(
+      (sum, a) =>
+        sum +
+        a.materials.reduce((mSum, m) => mSum + m.quantityIssued * m.unitCost, 0),
+      0,
+    );
+    return plain;
+  });
+}
+
+export async function updateProductionEntry(
+  input: {
+    id: string;
+    department: string;
+    products: Array<{
+      product: string;
+      quantityProduced: number;
+      quantityFailed: number;
+    }>;
+    note?: string;
+  },
+  options?: { requireSignedBy?: string },
+): Promise<ProductionEntryDTO> {
+  if (!mongoose.Types.ObjectId.isValid(input.id)) {
+    throw new ValidationError("Invalid production entry ID.");
+  }
+  if (!mongoose.Types.ObjectId.isValid(input.department)) {
+    throw new ValidationError("A valid department is required for production.");
+  }
+  if (!input.products || input.products.length === 0) {
+    throw new ValidationError(
+      "At least one product item is required for production.",
+    );
+  }
+
+  return await withTransaction(async (session) => {
+    const entry = await ProductionEntry.findById(input.id).session(session);
+    if (!entry) {
+      throw new NotFoundError(`Production entry "${input.id}" not found.`);
+    }
+    if (
+      options?.requireSignedBy &&
+      entry.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only edit production entries that you created.",
+      );
+    }
+    if (entry.status !== "COMPLETED") {
+      throw new ValidationError(
+        `Cannot edit production entry with status "${entry.status}".`,
+      );
+    }
+
+    const deptDoc = await Department.findById(input.department).session(session);
+    if (!deptDoc) {
+      throw new NotFoundError(`Department "${input.department}" not found.`);
+    }
+    if (!deptDoc.isActive) {
+      throw new ValidationError(`Department "${deptDoc.name}" is inactive.`);
+    }
+
+    const oldDeptId = entry.department.toString();
+    const oldUsageByKey = new Map<string, number>();
+    const oldUnitPriceByProd = new Map<string, number>();
+    const oldUnitCostByProdMat = new Map<string, number>();
+
+    for (const p of entry.products) {
+      const pId = p.product.toString();
+      oldUnitPriceByProd.set(pId, decimalToNumber(p.unitPrice));
+      for (const u of p.materialUsage) {
+        const mId = u.rawMaterial.toString();
+        const key = `${oldDeptId}:${mId}`;
+        oldUsageByKey.set(key, (oldUsageByKey.get(key) || 0) + u.quantityUsed);
+        oldUnitCostByProdMat.set(`${pId}:${mId}`, decimalToNumber(u.unitCost));
+      }
+    }
+
+    const newUsageByKey = new Map<string, number>();
+    const productsSnapshot: Array<{
+      product: mongoose.Types.ObjectId;
+      quantityProduced: number;
+      quantityFailed: number;
+      unitPrice: mongoose.Types.Decimal128;
+      materialUsage: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityUsed: number;
+        unitCost: mongoose.Types.Decimal128;
+      }>;
+    }> = [];
+
+    for (const prodItem of input.products) {
+      if (!mongoose.Types.ObjectId.isValid(prodItem.product)) {
+        throw new ValidationError(`Invalid product ID: "${prodItem.product}".`);
+      }
+      const qtyProduced = Number(prodItem.quantityProduced ?? 0);
+      const qtyFailed = Number(prodItem.quantityFailed ?? 0);
+      if (qtyProduced < 0 || qtyFailed < 0 || qtyProduced + qtyFailed < 1) {
+        throw new ValidationError(
+          "Combined produced and failed quantities must be at least 1 unit.",
+        );
+      }
+
+      const productDoc = await OutputProduct.findById(prodItem.product)
+        .populate("recipe.rawMaterial")
+        .session(session);
+      if (!productDoc) {
+        throw new NotFoundError(`Output product "${prodItem.product}" not found.`);
+      }
+
+      let unitPriceNum: number;
+      if (oldUnitPriceByProd.has(prodItem.product)) {
+        unitPriceNum = oldUnitPriceByProd.get(prodItem.product)!;
+      } else {
+        const prodPriceDoc = await ProductPrice.findOne({
+          product: prodItem.product,
+        }).session(session);
+        unitPriceNum = prodPriceDoc ? decimalToNumber(prodPriceDoc.unitPrice) : 0;
+      }
+
+      const totalUnits = qtyProduced + qtyFailed;
+      const usageList: Array<{
+        rawMaterial: mongoose.Types.ObjectId;
+        quantityUsed: number;
+        unitCost: mongoose.Types.Decimal128;
+      }> = [];
+
+      for (const ing of productDoc.recipe || []) {
+        const matObj = ing.rawMaterial as unknown as {
+          _id: mongoose.Types.ObjectId;
+        };
+        const mId = matObj._id.toString();
+        const qtyUsed = Number(ing.quantity) * totalUnits;
+        if (qtyUsed < 0.0001) continue;
+
+        const pmKey = `${prodItem.product}:${mId}`;
+        let costNum: number;
+        if (oldUnitCostByProdMat.has(pmKey)) {
+          costNum = oldUnitCostByProdMat.get(pmKey)!;
+        } else {
+          const priceDoc = await RawMaterialPrice.findOne({
+            rawMaterial: mId,
+          }).session(session);
+          costNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
+        }
+
+        usageList.push({
+          rawMaterial: matObj._id,
+          quantityUsed: qtyUsed,
+          unitCost: mongoose.Types.Decimal128.fromString(costNum.toString()),
+        });
+
+        const key = `${input.department}:${mId}`;
+        newUsageByKey.set(key, (newUsageByKey.get(key) || 0) + qtyUsed);
+      }
+
+      productsSnapshot.push({
+        product: new mongoose.Types.ObjectId(prodItem.product),
+        quantityProduced: qtyProduced,
+        quantityFailed: qtyFailed,
+        unitPrice: mongoose.Types.Decimal128.fromString(unitPriceNum.toString()),
+        materialUsage: usageList,
+      });
+    }
+
+    const allFloorKeys = new Set([...oldUsageByKey.keys(), ...newUsageByKey.keys()]);
+    for (const key of allFloorKeys) {
+      const deltaUsed = (newUsageByKey.get(key) || 0) - (oldUsageByKey.get(key) || 0);
+      if (deltaUsed > 0.00001) {
+        const [dId, mId] = key.split(":");
+        const updated = await ProductionFloorStock.findOneAndUpdate(
+          { department: dId, rawMaterial: mId, quantity: { $gte: deltaUsed } },
+          { $inc: { quantity: -deltaUsed } },
+          { session, new: true },
+        );
+        if (!updated) {
+          const cur = await ProductionFloorStock.findOne({
+            department: dId,
+            rawMaterial: mId,
+          }).session(session);
+          const matDoc = await RawMaterial.findById(mId).session(session);
+          throw new InsufficientStockError(
+            `Insufficient department floor stock for "${matDoc?.name || "material"}": needs ${deltaUsed.toFixed(2)} more ${matDoc?.unit || ""}, only ${cur?.quantity ?? 0} available.`,
+          );
+        }
+      }
+    }
+
+    for (const key of allFloorKeys) {
+      const deltaUsed = (newUsageByKey.get(key) || 0) - (oldUsageByKey.get(key) || 0);
+      if (deltaUsed < -0.00001) {
+        const [dId, mId] = key.split(":");
+        await ProductionFloorStock.findOneAndUpdate(
+          { department: dId, rawMaterial: mId },
+          { $inc: { quantity: -deltaUsed } },
+          { upsert: true, session, new: true, setDefaultsOnInsert: true },
+        );
+      }
+    }
+
+    entry.department = new mongoose.Types.ObjectId(input.department);
+    entry.products = productsSnapshot as unknown as typeof entry.products;
+    if (input.note !== undefined) {
+      entry.note = input.note.trim() || undefined;
+    }
+    await entry.save({ session });
+
+    const populated = await ProductionEntry.findById(entry._id)
+      .populate("department")
+      .populate("products.product")
+      .populate("products.materialUsage.rawMaterial")
+      .session(session)
+      .lean();
+    const plain = toPlainObject<ProductionEntryDTO>(populated);
+    computeProductionEntryTotals(plain);
+    return plain;
+  });
+}
+
+export async function updateDailyCarryover(
+  input: {
+    id: string;
+    department: string;
+    items: Array<{
+      product: string;
+      quantityCarried: number;
+    }>;
+  },
+  options?: { requireSignedBy?: string },
+): Promise<DailyCarryoverDTO> {
+  if (!mongoose.Types.ObjectId.isValid(input.id)) {
+    throw new ValidationError("Invalid carryover ID.");
+  }
+  if (!mongoose.Types.ObjectId.isValid(input.department)) {
+    throw new ValidationError("A valid department is required.");
+  }
+  if (!input.items || input.items.length === 0) {
+    throw new ValidationError("At least one carryover item is required.");
+  }
+
+  return await withTransaction(async (session) => {
+    const co = await DailyCarryover.findById(input.id).session(session);
+    if (!co) {
+      throw new NotFoundError(`Daily carryover "${input.id}" not found.`);
+    }
+    if (
+      options?.requireSignedBy &&
+      co.signedBy !== options.requireSignedBy
+    ) {
+      throw new ValidationError(
+        "You can only edit carryover entries that you created.",
+      );
+    }
+    if (co.status !== "ACTIVE") {
+      throw new ValidationError(
+        `Only ACTIVE carryovers can be edited (current status: "${co.status}").`,
+      );
+    }
+
+    const deptDoc = await Department.findById(input.department).session(session);
+    if (!deptDoc) {
+      throw new NotFoundError(`Department "${input.department}" not found.`);
+    }
+
+    const oldUnitPriceByProd = new Map<string, number>();
+    for (const item of co.items) {
+      oldUnitPriceByProd.set(item.product.toString(), decimalToNumber(item.unitPrice));
+    }
+
+    const itemsSnapshot: Array<{
+      product: mongoose.Types.ObjectId;
+      quantityCarried: number;
+      unitPrice: mongoose.Types.Decimal128;
+    }> = [];
+
+    for (const item of input.items) {
+      if (!mongoose.Types.ObjectId.isValid(item.product)) {
+        throw new ValidationError(`Invalid product ID: "${item.product}".`);
+      }
+      const qty = Math.round(Number(item.quantityCarried));
+      if (!Number.isFinite(qty) || qty < 1) {
+        throw new ValidationError("Carried quantity must be at least 1 unit.");
+      }
+
+      const prodDoc = await OutputProduct.findById(item.product).session(session);
+      if (!prodDoc) {
+        throw new NotFoundError(`Output product "${item.product}" not found.`);
+      }
+
+      let priceNum: number;
+      if (oldUnitPriceByProd.has(item.product)) {
+        priceNum = oldUnitPriceByProd.get(item.product)!;
+      } else {
+        const priceDoc = await ProductPrice.findOne({
+          product: item.product,
+        }).session(session);
+        priceNum = priceDoc ? decimalToNumber(priceDoc.unitPrice) : 0;
+      }
+
+      itemsSnapshot.push({
+        product: new mongoose.Types.ObjectId(item.product),
+        quantityCarried: qty,
+        unitPrice: mongoose.Types.Decimal128.fromString(priceNum.toString()),
+      });
+    }
+
+    co.department = new mongoose.Types.ObjectId(input.department);
+    co.items = itemsSnapshot as unknown as typeof co.items;
+    await co.save({ session });
+
+    const populated = await DailyCarryover.findById(co._id)
+      .populate("department")
+      .populate("items.product")
+      .session(session)
+      .lean();
+    const plain = toPlainObject<DailyCarryoverDTO>(populated);
+    plain.totalQuantity = plain.items.reduce(
+      (sum, i) => sum + i.quantityCarried,
+      0,
+    );
+    plain.totalValue = plain.items.reduce(
+      (sum, i) => sum + i.quantityCarried * i.unitPrice,
+      0,
+    );
+    return plain;
+  });
+}
+
 // ============================================================================
 // 10. TRANSACTIONS FEED (PER-ROLE & VOIDABLE)
 // ============================================================================
@@ -3305,6 +4084,70 @@ export async function getTransactionsFeed(params?: {
       : Promise.resolve([]),
   ]);
 
+  const latestTransferByMat = new Map<string, number>();
+  const latestProductionByDeptMat = new Map<string, number>();
+
+  const oldestCompletedPurchase = purchases
+    .filter((p) => p.status === "COMPLETED")
+    .reduce<Date | null>(
+      (min, p) =>
+        !min || new Date(p.createdAt) < min ? new Date(p.createdAt) : min,
+      null,
+    );
+  const oldestCompletedDispatch = dispatches
+    .filter((d) => d.status === "COMPLETED")
+    .reduce<Date | null>(
+      (min, d) =>
+        !min || new Date(d.createdAt) < min ? new Date(d.createdAt) : min,
+      null,
+    );
+
+  const [laterTransfers, laterProductions] = await Promise.all([
+    oldestCompletedPurchase
+      ? MaterialDispatch.find({
+          status: "COMPLETED",
+          createdAt: { $gt: oldestCompletedPurchase },
+        })
+          .select("createdAt allocations.materials.rawMaterial")
+          .lean()
+      : Promise.resolve([]),
+    oldestCompletedDispatch
+      ? ProductionEntry.find({
+          status: "COMPLETED",
+          createdAt: { $gt: oldestCompletedDispatch },
+        })
+          .select("createdAt department products.materialUsage.rawMaterial")
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  for (const t of laterTransfers) {
+    const tMs = new Date(t.createdAt).getTime();
+    for (const alloc of t.allocations || []) {
+      for (const m of alloc.materials || []) {
+        const mId = extractObjectIdString(m.rawMaterial);
+        if (!mId) continue;
+        const prev = latestTransferByMat.get(mId) ?? 0;
+        if (tMs > prev) latestTransferByMat.set(mId, tMs);
+      }
+    }
+  }
+
+  for (const prod of laterProductions) {
+    const pMs = new Date(prod.createdAt).getTime();
+    const dId = extractObjectIdString(prod.department);
+    if (!dId) continue;
+    for (const item of prod.products || []) {
+      for (const u of item.materialUsage || []) {
+        const mId = extractObjectIdString(u.rawMaterial);
+        if (!mId) continue;
+        const key = `${dId}:${mId}`;
+        const prev = latestProductionByDeptMat.get(key) ?? 0;
+        if (pMs > prev) latestProductionByDeptMat.set(key, pMs);
+      }
+    }
+  }
+
   const events: SimpleReportEventDTO[] = [];
 
   for (const tx of purchases) {
@@ -3328,6 +4171,12 @@ export async function getTransactionsFeed(params?: {
       .map((i) => `${i.name} (${i.quantityLabel})`)
       .join(", ");
 
+    const txMs = new Date(tx.createdAt).getTime();
+    const hasLaterTransfer = tx.materials.some((m: { material: unknown }) => {
+      const mId = extractObjectIdString(m.material);
+      return mId ? (latestTransferByMat.get(mId) ?? 0) > txMs : false;
+    });
+
     events.push({
       id: tx._id.toString(),
       type: "PURCHASE",
@@ -3343,6 +4192,7 @@ export async function getTransactionsFeed(params?: {
       note: tx.note || undefined,
       timestamp: new Date(tx.createdAt).toISOString(),
       signedBy: tx.signedBy,
+      canEdit: tx.status === "COMPLETED" && !hasLaterTransfer,
     });
   }
 
@@ -3383,6 +4233,20 @@ export async function getTransactionsFeed(params?: {
       .map((i) => `${i.name} (${i.quantityLabel})`)
       .join(", ");
 
+    const dispatchMs = new Date(dispatch.createdAt).getTime();
+    const hasLaterProduction = dispatch.allocations.some(
+      (alloc: { department: unknown; materials: Array<{ rawMaterial: unknown }> }) => {
+        const dId = extractObjectIdString(alloc.department);
+        if (!dId) return false;
+        return alloc.materials.some((m) => {
+          const mId = extractObjectIdString(m.rawMaterial);
+          return mId
+            ? (latestProductionByDeptMat.get(`${dId}:${mId}`) ?? 0) > dispatchMs
+            : false;
+        });
+      },
+    );
+
     events.push({
       id: dispatch._id.toString(),
       type: "DISPATCH",
@@ -3404,6 +4268,7 @@ export async function getTransactionsFeed(params?: {
       note: dispatch.note || undefined,
       timestamp: new Date(dispatch.createdAt).toISOString(),
       signedBy: dispatch.signedBy,
+      canEdit: dispatch.status === "COMPLETED" && !hasLaterProduction,
     });
   }
 
@@ -3457,6 +4322,7 @@ export async function getTransactionsFeed(params?: {
       note: entry.note || undefined,
       timestamp: new Date(entry.createdAt).toISOString(),
       signedBy: entry.signedBy,
+      canEdit: entry.status === "COMPLETED",
     });
   }
 
@@ -3502,6 +4368,7 @@ export async function getTransactionsFeed(params?: {
       amount: totalValue,
       timestamp: new Date(co.createdAt).toISOString(),
       signedBy: co.signedBy,
+      canEdit: co.status === "ACTIVE",
     });
   }
 
@@ -3921,6 +4788,34 @@ export async function listMonthlySummaryReports(params?: {
     .lean();
 
   return docs.map((d) => toPlainObject<MonthlySummaryReportDTO>(d));
+}
+
+export async function deleteMonthlySummaryReportPeriod(input: {
+  year: number;
+  month: number;
+}): Promise<{ year: number; month: number; deletedCount: number }> {
+  await dbConnect();
+
+  const year = Number(input.year);
+  const month = Number(input.month);
+  if (
+    !Number.isInteger(year) ||
+    year < 1900 ||
+    !Number.isInteger(month) ||
+    month < 1 ||
+    month > 13
+  ) {
+    throw new ValidationError("Invalid Ethiopian year or month.");
+  }
+
+  const res = await MonthlySummaryReport.deleteMany({ year, month });
+  if (res.deletedCount === 0) {
+    throw new NotFoundError(
+      `No saved monthly report found for ${year}-${String(month).padStart(2, "0")}.`,
+    );
+  }
+
+  return { year, month, deletedCount: res.deletedCount };
 }
 
 export async function resetOperationalDataForNewMonth(): Promise<{

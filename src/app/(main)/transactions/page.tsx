@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   getTransactionsFeedAction,
   listDepartmentsAction,
-  voidTransactionAction,
   consumeDailyCarryoverAction,
   discardDailyCarryoverAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import type {
   DepartmentDTO,
   SimpleReportEventDTO,
@@ -18,6 +18,7 @@ import type {
 import TransactionHeader from "./components/TransactionHeader";
 import TransactionFilters from "./components/TransactionFilters";
 import TransactionList from "./components/TransactionList";
+import EditTransactionModal from "./components/EditTransactionModal";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
@@ -25,8 +26,6 @@ import TransactionList from "./components/TransactionList";
 const STRINGS = {
   loadingTransactions: "Loading transactions...",
   verifyingAccess: "Verifying access permissions...",
-  voidConfirm:
-    "Are you sure you want to void this transaction? Stock mutations will be reversed.",
   consumeConfirm: "Mark this carryover as CONSUMED?",
   discardConfirm: "Mark this carryover as EXPIRED / DISCARDED?",
 };
@@ -52,29 +51,36 @@ export default function TransactionsPage() {
   );
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [editTarget, setEditTarget] = useState<{
+    id: string;
+    type: SimpleReportType;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const fetchTransactions = useCallback(async () => {
-    if (rbacLoading || !permissions.canViewTransactions) return;
+  const fetchTransactions = useCallback(
+    async (silent = false) => {
+      if (rbacLoading || !permissions.canViewTransactions) return;
 
-    setLoading(true);
-    const [res, deptRes] = await Promise.all([
-      getTransactionsFeedAction({ limit: 150 }),
-      listDepartmentsAction({ isActive: true, limit: 100 }),
-    ]);
-    if (res.success && res.data) {
-      setAllItems(res.data.items);
-      setCounts(res.data.counts);
-    }
-    if (deptRes.success && deptRes.data) {
-      setDepartments(deptRes.data.items);
-    }
-    setLoading(false);
-  }, [rbacLoading, permissions.canViewTransactions]);
+      if (!silent) setLoading(true);
+      const [res, deptRes] = await Promise.all([
+        getTransactionsFeedAction({ limit: 150 }),
+        listDepartmentsAction({ isActive: true, limit: 100 }),
+      ]);
+      if (res.success && res.data) {
+        setAllItems(res.data.items);
+        setCounts(res.data.counts);
+      }
+      if (deptRes.success && deptRes.data) {
+        setDepartments(deptRes.data.items);
+      }
+      if (!silent) setLoading(false);
+    },
+    [rbacLoading, permissions.canViewTransactions],
+  );
 
   useEffect(() => {
     if (rbacLoading) return;
@@ -94,6 +100,11 @@ export default function TransactionsPage() {
   useEffect(() => {
     fetchTransactions();
   }, [fetchTransactions]);
+
+  usePolling(() => fetchTransactions(true), {
+    intervalMs: DEFAULT_POLLING_INTERVAL_MS,
+    enabled: !rbacLoading && permissions.canViewTransactions && !editTarget,
+  });
 
   const filteredItems = useMemo(() => {
     const selectedDept = departments.find((d) => d._id === departmentFilter);
@@ -123,25 +134,9 @@ export default function TransactionsPage() {
     });
   }, [allItems, typeFilter, departmentFilter, departments, search]);
 
-  const handleVoid = (id: string, type: SimpleReportType) => {
-    if (!window.confirm(STRINGS.voidConfirm)) return;
-    startTransition(async () => {
-      setFeedback(null);
-      const res = await voidTransactionAction({
-        id,
-        type,
-        reason: "Voided from Transactions view",
-      });
-      if (res.success) {
-        setFeedback({
-          type: "success",
-          text: res.message || "Transaction voided.",
-        });
-        fetchTransactions();
-      } else {
-        setFeedback({ type: "error", text: res.error });
-      }
-    });
+  const handleEditSuccess = (message: string) => {
+    setFeedback({ type: "success", text: message });
+    void fetchTransactions(true);
   };
 
   const handleConsumeCarryover = (id: string) => {
@@ -188,7 +183,7 @@ export default function TransactionsPage() {
     <div className="space-y-6 animate-in fade-in duration-300">
       <TransactionHeader
         counts={counts}
-        onRefresh={fetchTransactions}
+        onRefresh={() => fetchTransactions(false)}
         loading={loading}
       />
 
@@ -224,12 +219,19 @@ export default function TransactionsPage() {
       ) : (
         <TransactionList
           items={filteredItems}
-          onVoid={handleVoid}
+          onEdit={(id, type) => setEditTarget({ id, type })}
           onConsumeCarryover={handleConsumeCarryover}
           onDiscardCarryover={handleDiscardCarryover}
           isPending={isPending}
         />
       )}
+
+      <EditTransactionModal
+        target={editTarget}
+        departments={departments}
+        onClose={() => setEditTarget(null)}
+        onSuccess={handleEditSuccess}
+      />
     </div>
   );
 }

@@ -606,7 +606,58 @@ export interface SimpleReportEventDTO {
   signedBy?: string;
   actorName?: string;
   actorImageUrl?: string;
+  canEdit?: boolean;
 }
+
+export type EditableTransactionDetail =
+  | { type: "PURCHASE"; data: RawMaterialTransactionDTO; canEdit: boolean }
+  | { type: "DISPATCH"; data: MaterialDispatchDTO; canEdit: boolean }
+  | { type: "PRODUCTION"; data: ProductionEntryDTO; canEdit: boolean }
+  | { type: "CARRYOVER"; data: DailyCarryoverDTO; canEdit: boolean };
+
+export type UpdateTransactionInput =
+  | {
+      type: "PURCHASE";
+      id: string;
+      materials: Array<{
+        material: string;
+        quantityBought: number;
+        unitPrice?: number;
+      }>;
+      note?: string;
+    }
+  | {
+      type: "DISPATCH";
+      id: string;
+      allocations: Array<{
+        department: string;
+        materials: Array<{
+          rawMaterial: string;
+          quantityIssued: number;
+        }>;
+      }>;
+      note?: string;
+    }
+  | {
+      type: "PRODUCTION";
+      id: string;
+      department: string;
+      products: Array<{
+        product: string;
+        quantityProduced: number;
+        quantityFailed: number;
+      }>;
+      note?: string;
+    }
+  | {
+      type: "CARRYOVER";
+      id: string;
+      department: string;
+      items: Array<{
+        product: string;
+        quantityCarried: number;
+      }>;
+    };
 
 export interface SimpleReportsResult {
   items: SimpleReportEventDTO[];

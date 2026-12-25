@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   listMonthlyReportsAction,
   generateMonthlyReportAction,
+  deleteMonthlyReportAction,
   resetMonthlyCycleAction,
   addMonthlyReportExpenseAction,
   removeMonthlyReportExpenseAction,
@@ -82,6 +83,12 @@ const STRINGS = {
   resetModalCancel: "Cancel",
   resetModalSubmit: "Reset Prior-Month Data",
   resetModalSubmitting: "Resetting...",
+  removeReportBtn: "Remove Report",
+  removeModalTitle: "Remove Saved Monthly Report",
+  removeModalWarning:
+    "This will permanently delete the saved monthly report (including organization-wide totals, additional expenses, and department breakdowns) for this Ethiopian month. Operational transactions are not affected.",
+  removeModalSubmit: "Remove Report",
+  removeModalSubmitting: "Removing...",
 };
 
 function fmtCurrency(val: number) {
@@ -113,6 +120,10 @@ export default function ReportsPage() {
   const [expenseLabel, setExpenseLabel] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseError, setExpenseError] = useState<string | null>(null);
+
+  // Remove saved report modal state
+  const [showRemoveModal, setShowRemoveModal] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
     if (rbacLoading || !permissions.canViewReports) return;
@@ -307,6 +318,51 @@ export default function ReportsPage() {
     });
   };
 
+  const openRemoveModal = () => {
+    if (!orgReport) return;
+    setRemoveError(null);
+    setShowRemoveModal(true);
+  };
+
+  const closeRemoveModal = () => {
+    if (isPending) return;
+    setShowRemoveModal(false);
+    setRemoveError(null);
+  };
+
+  const handleConfirmRemoveReport = () => {
+    if (!orgReport) return;
+    const targetYear = orgReport.year;
+    const targetMonth = orgReport.month;
+
+    startTransition(async () => {
+      setRemoveError(null);
+      setFeedback(null);
+      const res = await deleteMonthlyReportAction({
+        year: targetYear,
+        month: targetMonth,
+      });
+      if (res.success) {
+        setShowRemoveModal(false);
+        setReports((prev) =>
+          prev.filter(
+            (r) => !(r.year === targetYear && r.month === targetMonth),
+          ),
+        );
+        setActivePeriodKey((prev) => {
+          const removedKey = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+          return prev === removedKey ? null : prev;
+        });
+        setFeedback({
+          type: "success",
+          text: res.message || "Saved monthly report removed.",
+        });
+      } else {
+        setRemoveError(res.error);
+      }
+    });
+  };
+
   if (rbacLoading || !permissions.canViewReports) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -448,10 +504,21 @@ export default function ReportsPage() {
                   {getEthiopianMonthName(orgReport.month)} {orgReport.year}
                 </h2>
               </div>
-              <span className="text-[11px] font-mono text-theme-text/50">
-                Last saved:{" "}
-                {formatEthiopianDateString(orgReport.lastAggregatedAt, true)}
-              </span>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <span className="text-[11px] font-mono text-theme-text/50">
+                  Last saved:{" "}
+                  {formatEthiopianDateString(orgReport.lastAggregatedAt, true)}
+                </span>
+                <button
+                  type="button"
+                  onClick={openRemoveModal}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-rose-500/40 bg-rose-500/10 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 active:scale-95 cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <FiTrash2 className="size-3" />
+                  <span>{STRINGS.removeReportBtn}</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -893,6 +960,79 @@ export default function ReportsPage() {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      {/* Remove Saved Report Confirmation Modal */}
+      <AnimatePresence>
+        {showRemoveModal && orgReport && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+            <div
+              className="fixed inset-0"
+              onClick={closeRemoveModal}
+              aria-hidden="true"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative z-10 w-full max-w-md rounded-3xl border border-rose-500/50 bg-theme-background/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-rose-500/25">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 shrink-0">
+                    <FiTrash2 className="size-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-rose-300">
+                      {STRINGS.removeModalTitle}
+                    </h3>
+                    <p className="text-[11px] text-rose-200/70">
+                      {getEthiopianMonthName(orgReport.month)} {orgReport.year}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRemoveModal}
+                  disabled={isPending}
+                  className="text-theme-text/50 hover:text-theme-text cursor-pointer p-1"
+                >
+                  <FiX className="size-4" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-xs text-rose-200 leading-relaxed">
+                {STRINGS.removeModalWarning}
+              </div>
+
+              {removeError && (
+                <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs text-rose-200">
+                  {removeError}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={closeRemoveModal}
+                  disabled={isPending}
+                  className="flex-1 py-2.5 rounded-xl border border-theme-border/50 text-xs font-semibold text-theme-text/70 hover:text-theme-text cursor-pointer transition-colors"
+                >
+                  {STRINGS.resetModalCancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmRemoveReport}
+                  disabled={isPending}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white hover:bg-rose-500 active:scale-95 cursor-pointer transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {isPending
+                    ? STRINGS.removeModalSubmitting
+                    : STRINGS.removeModalSubmit}
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
