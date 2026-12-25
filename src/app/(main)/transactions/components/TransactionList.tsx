@@ -11,7 +11,7 @@ import {
   FiArchive,
   FiUser,
   FiClock,
-  FiRotateCcw,
+  FiEdit2,
   FiCheckCircle,
   FiTrash2,
 } from "react-icons/fi";
@@ -27,14 +27,14 @@ const STRINGS = {
   carryoverLabel: "Carryover",
   voidedLabel: "Voided",
   teamMemberFallback: "Team Member",
-  voidBtn: "Void",
+  editBtn: "Edit",
   consumeBtn: "Consume",
   discardBtn: "Discard",
 };
 
 interface TransactionListProps {
   items: SimpleReportEventDTO[];
-  onVoid: (id: string, type: SimpleReportType) => void;
+  onEdit: (id: string, type: SimpleReportType) => void;
   onConsumeCarryover: (id: string) => void;
   onDiscardCarryover: (id: string) => void;
   isPending: boolean;
@@ -42,7 +42,7 @@ interface TransactionListProps {
 
 export default function TransactionList({
   items,
-  onVoid,
+  onEdit,
   onConsumeCarryover,
   onDiscardCarryover,
   isPending,
@@ -200,15 +200,17 @@ export default function TransactionList({
                     </>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => onVoid(item.id, item.type)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-300 text-[11px] font-bold hover:bg-rose-500 hover:text-white cursor-pointer transition-colors disabled:opacity-40"
-                  >
-                    <FiRotateCcw className="size-3" />
-                    <span>{STRINGS.voidBtn}</span>
-                  </button>
+                  {item.canEdit && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => onEdit(item.id, item.type)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-theme-border/50 bg-theme-background/60 text-theme-text/85 text-[11px] font-bold hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors disabled:opacity-40"
+                    >
+                      <FiEdit2 className="size-3" />
+                      <span>{STRINGS.editBtn}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
