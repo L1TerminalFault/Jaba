@@ -3,9 +3,11 @@
 import { useEffect, useState, useCallback, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { getDashboardSummaryAction } from "@/actions";
+import { SignInButton } from "@clerk/nextjs";
+import { getDashboardSummaryAction } from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
+import { DEMO_ROLES, type DemoRole } from "@/lib/demo-store";
 import type { DashboardSummaryDTO, DashboardTimeframeMode } from "@/types";
 import SummaryCards from "./components/SummaryCards";
 import PerformanceChart from "./components/PerformanceChart";
@@ -16,6 +18,7 @@ import WastedProductsCard from "./components/WastedProductsCard";
 import LowStockAlerts from "./components/LowStockAlerts";
 import NotificationsDrawer from "./components/NotificationsDrawer";
 import { MdOutlineSync, MdOutlineNotifications } from "react-icons/md";
+import { FiInfo } from "react-icons/fi";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)
@@ -25,6 +28,17 @@ const STRINGS = {
   pageSubtitle: "Dashboard",
   loadingText: "Loading dashboard metrics...",
   verifyingAccess: "Verifying access permissions...",
+  demoTitle: "Demo Mode — In-Memory Preview",
+  demoDesc:
+    "All actions stay in RAM with no database or server writes. Sign in to use live data, or preview another role below (switch back anytime from Settings).",
+  demoRoleLabel: "Preview Role:",
+  demoSignInBtn: "Sign In",
+  demoRoleLabels: {
+    admin: "Admin",
+    storekeeper: "Storekeeper",
+    producer: "Producer",
+    staff: "Staff",
+  } satisfies Record<DemoRole, string>,
 };
 
 function formatDateInput(d: Date): string {
@@ -36,7 +50,14 @@ function formatDateInput(d: Date): string {
 
 export default function HomePage() {
   const router = useRouter();
-  const { permissions, firstName, isLoading: rbacLoading } = usePermissions();
+  const {
+    permissions,
+    firstName,
+    isLoading: rbacLoading,
+    isDemo,
+    demoRole,
+    setDemoRole,
+  } = usePermissions();
 
   // const todayStr = formatDateInput(new Date());
   // const weekAgoDate = new Date();
@@ -162,6 +183,48 @@ export default function HomePage() {
           </button>
         </div>
       </div>
+
+      {isDemo && (
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 backdrop-blur-md">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <FiInfo className="size-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                {STRINGS.demoTitle}
+              </p>
+              <p className="text-xs text-theme-text/80 leading-relaxed">
+                {STRINGS.demoDesc}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+              <span>{STRINGS.demoRoleLabel}</span>
+              <select
+                value={demoRole}
+                onChange={(e) => setDemoRole(e.target.value as DemoRole)}
+                className="rounded-xl border border-amber-500/40 bg-theme-background/80 px-2.5 py-1.5 text-xs font-bold text-theme-text focus:border-amber-400 focus:outline-none cursor-pointer"
+              >
+                {DEMO_ROLES.map((r) => (
+                  <option key={r} value={r} className="bg-gray-900 text-white">
+                    {STRINGS.demoRoleLabels[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-black hover:opacity-90 active:scale-95 cursor-pointer transition-opacity"
+              >
+                {STRINGS.demoSignInBtn}
+              </button>
+            </SignInButton>
+          </div>
+        </div>
+      )}
 
       {loading && !data ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">

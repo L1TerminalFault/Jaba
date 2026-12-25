@@ -6,7 +6,7 @@ import {
   listOutputProductsAction,
   listRawMaterialsAction,
   listDepartmentsAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import type {
   OutputProductDTO,

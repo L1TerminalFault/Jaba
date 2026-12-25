@@ -1,6 +1,7 @@
 "use client";
 
 import { usePermissions } from "@/lib/rbac-client";
+import { DEMO_ROLES, type DemoRole } from "@/lib/demo-store";
 import type { UserRole } from "@/lib/rbac-shared";
 import { FiShield, FiUserCheck, FiAlertCircle } from "react-icons/fi";
 
@@ -11,7 +12,9 @@ const STRINGS = {
   sectionTitle: "Account & Role Access",
   sectionSubtitle: "Role permissions and environment configuration",
   signedOutText:
-    "Sign in using the top bar to activate role-based inventory and operations access.",
+    "Demo Mode is active (in-memory only, no database calls). Switch preview roles below or sign in using the top bar to use live data.",
+  demoRoleLabel: "Demo Preview Role:",
+  resetDemoBtn: "Reset Demo Data",
   userIdLabel: "User ID:",
   assignedRoleLabel: "Active Role:",
   noRoleBadge: "No Role Assigned",
@@ -39,7 +42,16 @@ const STRINGS = {
 };
 
 export default function RoleStatusCard() {
-  const { role, isSignedIn, isLoading, userId } = usePermissions();
+  const {
+    role,
+    isSignedIn,
+    isLoading,
+    userId,
+    isDemo,
+    demoRole,
+    setDemoRole,
+    resetDemoData,
+  } = usePermissions();
 
   return (
     <div className="rounded-3xl border border-theme-border/40 bg-theme-card/75 p-6 backdrop-blur-xl shadow-xl">
@@ -57,9 +69,43 @@ export default function RoleStatusCard() {
 
       <div className="mt-4 text-xs">
         {!isSignedIn ? (
-          <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-theme-background/40 border border-theme-border/30 text-theme-text/70">
-            <FiAlertCircle className="size-4 text-theme-accent shrink-0" />
-            <span>{STRINGS.signedOutText}</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-amber-200">
+              <FiAlertCircle className="size-4 text-amber-400 shrink-0" />
+              <span>{STRINGS.signedOutText}</span>
+            </div>
+
+            {isDemo && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-theme-background/40 border border-theme-border/30">
+                <span className="text-theme-text/70 font-semibold">
+                  {STRINGS.demoRoleLabel}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={demoRole}
+                    onChange={(e) => setDemoRole(e.target.value as DemoRole)}
+                    className="rounded-xl border border-theme-border/50 bg-theme-card/80 px-3 py-1.5 text-xs font-bold text-theme-text focus:border-theme-accent focus:outline-none cursor-pointer"
+                  >
+                    {DEMO_ROLES.map((r) => (
+                      <option
+                        key={r}
+                        value={r}
+                        className="bg-gray-900 text-white"
+                      >
+                        {STRINGS.roleTitles[r]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={resetDemoData}
+                    className="rounded-xl border border-theme-border/50 bg-theme-card/60 px-3 py-1.5 text-xs font-semibold text-theme-text/80 hover:text-theme-accent hover:border-theme-accent/50 cursor-pointer transition-colors"
+                  >
+                    {STRINGS.resetDemoBtn}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-3">

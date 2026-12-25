@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { listRawMaterialsAction } from "@/actions";
+import { listRawMaterialsAction } from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import type { RawMaterialDTO } from "@/types";
 import InventoryHeader from "../inventory/components/InventoryHeader";

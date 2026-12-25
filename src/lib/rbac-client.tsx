@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -16,12 +17,24 @@ import {
   type UserPermissions,
   type UserRole,
 } from "@/lib/rbac-shared";
+import {
+  setDemoMode,
+  setDemoRole as setStoreDemoRole,
+  getDemoRole as getStoreDemoRole,
+  resetDemoStore,
+  type DemoRole,
+} from "@/lib/demo-store";
+import { DEMO_USER_ID } from "@/lib/demo-data";
 
 interface RbacContextValue {
   role: UserRole | null;
   permissions: UserPermissions;
   isLoading: boolean;
   isSignedIn: boolean;
+  isDemo: boolean;
+  demoRole: DemoRole;
+  setDemoRole: (role: DemoRole) => void;
+  resetDemoData: () => void;
   userId: string | null;
   firstName: string | null;
 }
@@ -33,14 +46,18 @@ const RbacContext = createContext<RbacContextValue>({
   permissions: defaultPermissions,
   isLoading: true,
   isSignedIn: false,
+  isDemo: false,
+  demoRole: "admin",
+  setDemoRole: () => {},
+  resetDemoData: () => {},
   userId: null,
   firstName: null,
 });
 
 /**
  * Provides resolved RBAC role and permission flags to all client components.
- * Immediately inspects Clerk `user.publicMetadata.role`, and verifies against the server
- * via `getMyPermissionsAction` so `SUPER_ADMIN_CLERK_ID` in `.env` always takes effect.
+ * - When signed out: activates in-RAM Demo Mode (zero backend/DB calls) with switchable roles (excluding super_admin).
+ * - When signed in: inspects Clerk `user.publicMetadata.role` and verifies against the server via `getMyPermissionsAction`.
  */
 export function RbacProvider({ children }: { children: ReactNode }) {
   const { user, isLoaded, isSignedIn } = useUser();
@@ -49,6 +66,18 @@ export function RbacProvider({ children }: { children: ReactNode }) {
     permissions: UserPermissions;
   } | null>(null);
   const [fetchingServer, setFetchingServer] = useState(false);
+  const [demoRole, setDemoRoleState] = useState<DemoRole>(() =>
+    getStoreDemoRole(),
+  );
+
+  const handleSetDemoRole = useCallback((nextRole: DemoRole) => {
+    setStoreDemoRole(nextRole);
+    setDemoRoleState(nextRole);
+  }, []);
+
+  const handleResetDemoData = useCallback(() => {
+    resetDemoStore();
+  }, []);
 
   const clientRole = useMemo(() => {
     if (!isLoaded || !isSignedIn || !user) return null;
@@ -64,11 +93,13 @@ export function RbacProvider({ children }: { children: ReactNode }) {
     if (!isLoaded) return;
 
     if (!isSignedIn || !user?.id) {
+      setDemoMode(true);
       setServerPerms(null);
       setFetchingServer(false);
       return;
     }
 
+    setDemoMode(false);
     setFetchingServer(true);
     getMyPermissionsAction()
       .then((res) => {
@@ -97,21 +128,35 @@ export function RbacProvider({ children }: { children: ReactNode }) {
         permissions: defaultPermissions,
         isLoading: true,
         isSignedIn: false,
+        isDemo: false,
+        demoRole,
+        setDemoRole: handleSetDemoRole,
+        resetDemoData: handleResetDemoData,
         userId: null,
-	firstName: null,
+        firstName: null,
       };
     }
 
     if (!isSignedIn || !user) {
+      // Ensure demo flag is set synchronously before any child page fires fetches
+      setDemoMode(true);
+      setStoreDemoRole(demoRole);
+      const demoPerms = getPermissions(demoRole);
       return {
-        role: null,
-        permissions: defaultPermissions,
+        role: demoRole,
+        permissions: demoPerms,
         isLoading: false,
         isSignedIn: false,
-        userId: null,
-	firstName: null,
+        isDemo: true,
+        demoRole,
+        setDemoRole: handleSetDemoRole,
+        resetDemoData: handleResetDemoData,
+        userId: DEMO_USER_ID,
+        firstName: "Demo",
       };
     }
+
+    setDemoMode(false);
 
     const activeServerPerms =
       serverPerms?.userId === user.id ? serverPerms.permissions : null;
@@ -131,10 +176,24 @@ export function RbacProvider({ children }: { children: ReactNode }) {
       permissions: resolvedPermissions,
       isLoading: stillResolving,
       isSignedIn: true,
+      isDemo: false,
+      demoRole,
+      setDemoRole: handleSetDemoRole,
+      resetDemoData: handleResetDemoData,
       userId: user.id,
       firstName: user.firstName,
     };
-  }, [isLoaded, isSignedIn, user, serverPerms, clientRole, fetchingServer]);
+  }, [
+    isLoaded,
+    isSignedIn,
+    user,
+    serverPerms,
+    clientRole,
+    fetchingServer,
+    demoRole,
+    handleSetDemoRole,
+    handleResetDemoData,
+  ]);
 
   return <RbacContext.Provider value={value}>{children}</RbacContext.Provider>;
 }
