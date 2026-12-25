@@ -121,7 +121,7 @@ export default function NavBar() {
                 className={`relative flex flex-1 min-w-[60px] flex-col items-center justify-center gap-1 py-3 px-1.5 sm:px-2 transition-colors duration-200 cursor-pointer ${
                   active
                     ? "text-theme-accent bg-theme-accent/10"
-                    : "text-theme-text/45 hover:text-theme-text/80 hover:bg-theme-text/[0.04]"
+                    : "text-theme-text //45 hover:text-theme-text/80 hover:bg-theme-text/[0.04]"
                 }`}
               >
                 {active && (
@@ -163,7 +163,7 @@ export default function NavBar() {
                 className={`relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm //font-semibold transition-colors duration-200 cursor-pointer ${
                   active
                     ? "text-theme-accent bg-theme-accent/12"
-                    : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.05]"
+                    : "text-theme-text //60 hover:text-theme-text hover:bg-theme-text/[0.05]"
                 }`}
               >
                 {active && (
