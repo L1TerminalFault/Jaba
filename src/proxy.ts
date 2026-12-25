@@ -2,29 +2,15 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
 
 /**
  * Routes accessible without authentication.
- * All other routes require an active Clerk session via `auth.protect()`.
+ * App UI pages are public so signed-out visitors enter pure in-RAM Demo Mode.
+ * All `/api/*` routes and real Server Actions remain strictly protected.
  */
 function isPublicRoute(pathname: string): boolean {
-  if (
-    pathname === "/" ||
-    pathname === "/intro" ||
-    pathname.startsWith("/intro/") ||
-    pathname === "/settings" ||
-    pathname.startsWith("/settings/")
-  ) {
-    return true;
+  if (pathname.startsWith("/api") || pathname.startsWith("/trpc")) {
+    return false;
   }
 
-  // Always allow Clerk's internal auto-proxy and hosted/custom auth callbacks
-  if (
-    pathname.startsWith("/__clerk") ||
-    pathname.startsWith("/sign-in") ||
-    pathname.startsWith("/sign-up")
-  ) {
-    return true;
-  }
-
-  return false;
+  return true;
 }
 
 export default clerkMiddleware(async (auth, request) => {

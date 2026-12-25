@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { getSystemLogsAction, getSystemLogStatsAction } from "@/actions";
+import { getSystemLogsAction, getSystemLogStatsAction } from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import type { SystemLogDTO } from "@/db/log-methods";
 import { LogLevel } from "@/db/log-model";

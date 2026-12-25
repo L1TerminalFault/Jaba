@@ -37,7 +37,7 @@ const STRINGS = {
 
 export default function TitleBar() {
   const { currentTheme, setTheme } = useThemeStore();
-  const { role, permissions } = usePermissions();
+  const { role, permissions, isDemo } = usePermissions();
   const [showThemeModal, setShowThemeModal] = useState(false);
 
   const brandHref = permissions.canViewHome
@@ -78,7 +78,7 @@ export default function TitleBar() {
         transition={{ duration: 0.6, ease: "easeOut" }}
         className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-4 px-4 pointer-events-none"
       >
-        <div className="pointer-events-auto flex items-center justify-between gap-3 sm:gap-4 rounded-full px-5 py-2.5 sm:px-6 sm:py-3 shadow-xl shadow-black/35 backdrop-blur-2xl bg-theme-card/85 border border-theme-border/40 min-w-[min(100%,320px)] max-w-7xl w-full transition-colors duration-300">
+        <div className="pointer-events-auto flex items-center justify-between gap-3 sm:gap-4 rounded-full px-5 py-2.5 sm:px-6 sm:py-3 shadow-xl shadow-black/35 backdrop-blur-2xl bg-theme-card/85 border border-theme-border/40 min-w-[min(100%,320px)] //max-w-7xl w-full transition-colors duration-300">
           {/* Brand & Version */}
           <Link href={brandHref} className="flex items-center gap-2.5 group shrink-0">
             <div className="flex size-8 sm:size-9 overflow-hidden items-center justify-center rounded-xl bg-theme-accent/20 //border border-theme-accent/40 text-theme-accent font-black text-xl //shadow-[0_0_15px_rgba(245,158,11,0.25)] transition-transform group-hover:scale-105">
@@ -97,6 +97,11 @@ export default function TitleBar() {
 	      {/* <span className="text-[10px] sm:text-xs text-theme-text/45 font-medium px-1.5 py-0.5 rounded-full bg-theme-background/60 border border-theme-border/30">
                 {STRINGS.version}
               </span> */}
+              {isDemo && (
+                <span className="inline-flex text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-theme-accent/15 text-theme-accent //border border-amber-500/40">
+                  Demo
+                </span>
+              )}
               {role && (
                 <span className="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-theme-accent/15 text-theme-accent //border border-theme-accent/30">
                   {STRINGS.roleLabels[role]}

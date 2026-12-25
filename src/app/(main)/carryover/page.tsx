@@ -10,7 +10,7 @@ import {
   consumeDailyCarryoverAction,
   discardDailyCarryoverAction,
   voidDailyCarryoverAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import { formatEthiopianDateString } from "@/lib/ethiopian-date";

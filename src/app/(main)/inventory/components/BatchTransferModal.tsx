@@ -8,7 +8,7 @@ import {
   convertToCanonical,
   formatWithAutoUnit,
 } from "@/lib/units";
-import { createMaterialDispatchAction } from "@/actions";
+import { createMaterialDispatchAction } from "@/lib/demo-actions";
 import DepartmentSelectorButtons from "./DepartmentSelectorButtons";
 import { FiPlus, FiTrash2, FiX, FiSend } from "react-icons/fi";
 

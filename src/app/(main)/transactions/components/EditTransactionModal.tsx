@@ -8,7 +8,7 @@ import {
   voidTransactionAction,
   listRawMaterialsAction,
   listOutputProductsAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import {
   getUnitsForCanonical,
   convertToCanonical,

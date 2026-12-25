@@ -10,7 +10,7 @@ import {
   resetMonthlyCycleAction,
   addMonthlyReportExpenseAction,
   removeMonthlyReportExpenseAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import {
   getEthiopianMonthName,

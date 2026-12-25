@@ -8,7 +8,7 @@ import {
   updateRawMaterialAction,
   toggleRawMaterialStatusAction,
   setRawMaterialPriceAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import {
   FiSearch,
   FiPlus,

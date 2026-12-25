@@ -7,7 +7,7 @@ import {
   listRawMaterialsAction,
   listDepartmentsAction,
   listFloorStocksAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import type {
