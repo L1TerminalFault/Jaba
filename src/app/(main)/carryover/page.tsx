@@ -12,6 +12,7 @@ import {
   voidDailyCarryoverAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import { formatEthiopianDateString } from "@/lib/ethiopian-date";
 import type {
   CarryoverStatus,
@@ -81,30 +82,33 @@ export default function CarryoverPage() {
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const fetchData = useCallback(async () => {
-    if (rbacLoading || !permissions.canViewCarryover) return;
+  const fetchData = useCallback(
+    async (silent = false) => {
+      if (rbacLoading || !permissions.canViewCarryover) return;
 
-    setLoading(true);
-    const [coRes, deptRes, prodRes] = await Promise.all([
-      listDailyCarryoversAction({
-        status: statusFilter,
-        limit: 100,
-      }),
-      listDepartmentsAction({ limit: 100 }),
-      listOutputProductsAction({ limit: 100 }),
-    ]);
+      if (!silent) setLoading(true);
+      const [coRes, deptRes, prodRes] = await Promise.all([
+        listDailyCarryoversAction({
+          status: statusFilter,
+          limit: 100,
+        }),
+        listDepartmentsAction({ limit: 100 }),
+        listOutputProductsAction({ limit: 100 }),
+      ]);
 
-    if (coRes.success && coRes.data) {
-      setCarryovers(coRes.data.items);
-    }
-    if (deptRes.success && deptRes.data) {
-      setDepartments(deptRes.data.items);
-    }
-    if (prodRes.success && prodRes.data) {
-      setProducts(prodRes.data.items);
-    }
-    setLoading(false);
-  }, [rbacLoading, permissions.canViewCarryover, statusFilter]);
+      if (coRes.success && coRes.data) {
+        setCarryovers(coRes.data.items);
+      }
+      if (deptRes.success && deptRes.data) {
+        setDepartments(deptRes.data.items);
+      }
+      if (prodRes.success && prodRes.data) {
+        setProducts(prodRes.data.items);
+      }
+      if (!silent) setLoading(false);
+    },
+    [rbacLoading, permissions.canViewCarryover, statusFilter],
+  );
 
   useEffect(() => {
     if (!rbacLoading && !permissions.canViewCarryover) {
@@ -122,6 +126,11 @@ export default function CarryoverPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  usePolling(() => fetchData(true), {
+    intervalMs: DEFAULT_POLLING_INTERVAL_MS,
+    enabled: !rbacLoading && permissions.canViewCarryover,
+  });
 
   if (rbacLoading || !permissions.canViewCarryover) {
     return (
@@ -192,7 +201,7 @@ export default function CarryoverPage() {
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={fetchData}
+            onClick={() => fetchData(false)}
             disabled={loading}
             className="flex items-center gap-2 p-2.5 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer shadow-md"
           >
