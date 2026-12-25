@@ -20,6 +20,7 @@ import {
 // ============================================================================
 const STRINGS = {
   brandName: "JABA",
+  brandSubText: "Trading PLC",
   version: "v1.0",
   calendarLabel: "EC", // Ethiopian Calendar
   signIn: "Sign In",
@@ -93,6 +94,7 @@ export default function TitleBar() {
             <div className="flex items-center gap-2">
               <span className="text-base sm:text-lg font-black tracking-wider text-theme-text //group-hover:text-theme-accent transition-colors">
                 {STRINGS.brandName}
+		<span className="text-sm text-gray-600">{STRINGS.brandSubText}</span>
               </span>
 	      {/* <span className="text-[10px] sm:text-xs text-theme-text/45 font-medium px-1.5 py-0.5 rounded-full bg-theme-background/60 border border-theme-border/30">
                 {STRINGS.version}
