@@ -9,6 +9,7 @@ import {
   listFloorStocksAction,
 } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import type {
   OutputProductDTO,
   RawMaterialDTO,
@@ -89,31 +90,34 @@ function InventoryContent() {
       ? activeOperation
       : allowedOperations[0];
 
-  const fetchData = useCallback(async () => {
-    if (rbacLoading || !permissions.canViewInventory) return;
+  const fetchData = useCallback(
+    async (silent = false) => {
+      if (rbacLoading || !permissions.canViewInventory) return;
 
-    setLoading(true);
-    const [prodRes, matRes, deptRes, floorRes] = await Promise.all([
-      listOutputProductsAction({ limit: 100 }),
-      listRawMaterialsAction({ limit: 100 }),
-      listDepartmentsAction({ limit: 100 }),
-      listFloorStocksAction(),
-    ]);
+      if (!silent) setLoading(true);
+      const [prodRes, matRes, deptRes, floorRes] = await Promise.all([
+        listOutputProductsAction({ limit: 100 }),
+        listRawMaterialsAction({ limit: 100 }),
+        listDepartmentsAction({ limit: 100 }),
+        listFloorStocksAction(),
+      ]);
 
-    if (prodRes.success && prodRes.data) {
-      setProducts(prodRes.data.items);
-    }
-    if (matRes.success && matRes.data) {
-      setMaterials(matRes.data.items);
-    }
-    if (deptRes.success && deptRes.data) {
-      setDepartments(deptRes.data.items);
-    }
-    if (floorRes.success && floorRes.data) {
-      setFloorStocks(floorRes.data);
-    }
-    setLoading(false);
-  }, [rbacLoading, permissions.canViewInventory]);
+      if (prodRes.success && prodRes.data) {
+        setProducts(prodRes.data.items);
+      }
+      if (matRes.success && matRes.data) {
+        setMaterials(matRes.data.items);
+      }
+      if (deptRes.success && deptRes.data) {
+        setDepartments(deptRes.data.items);
+      }
+      if (floorRes.success && floorRes.data) {
+        setFloorStocks(floorRes.data);
+      }
+      if (!silent) setLoading(false);
+    },
+    [rbacLoading, permissions.canViewInventory],
+  );
 
   useEffect(() => {
     if (rbacLoading) return;
@@ -126,6 +130,11 @@ function InventoryContent() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  usePolling(() => fetchData(true), {
+    intervalMs: DEFAULT_POLLING_INTERVAL_MS,
+    enabled: !rbacLoading && permissions.canViewInventory,
+  });
 
   if (rbacLoading || !permissions.canViewInventory) {
     return (
