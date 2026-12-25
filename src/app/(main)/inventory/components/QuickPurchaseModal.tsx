@@ -4,7 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { RawMaterialDTO } from "@/types";
 import { getUnitsForCanonical, convertToCanonical } from "@/lib/units";
-import { createRawMaterialTransactionAction } from "@/actions";
+import { createRawMaterialTransactionAction } from "@/lib/demo-actions";
 
 // ============================================================================
 // STRINGS CONSTANTS (Refactored to top of file for Amharic translation)

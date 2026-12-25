@@ -7,7 +7,7 @@ import {
   createDepartmentAction,
   updateDepartmentAction,
   toggleDepartmentStatusAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import {
   FiSearch,
   FiPlus,

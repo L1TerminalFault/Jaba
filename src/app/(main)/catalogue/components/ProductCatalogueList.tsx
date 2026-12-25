@@ -8,7 +8,7 @@ import {
   updateOutputProductAction,
   toggleOutputProductStatusAction,
   setProductPriceAction,
-} from "@/actions";
+} from "@/lib/demo-actions";
 import {
   getProductionUnitsForProduct,
   getProductionUnitFactor,

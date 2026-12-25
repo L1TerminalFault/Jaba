@@ -8,7 +8,7 @@ import type {
   ProductionFloorStockDTO,
   RawMaterialUnit,
 } from "@/types";
-import { createProductionEntryAction } from "@/actions";
+import { createProductionEntryAction } from "@/lib/demo-actions";
 import { formatWithAutoUnit } from "@/lib/units";
 import {
   getProductionUnitsForProduct,

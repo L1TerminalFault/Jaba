@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { getDashboardSummaryAction } from "@/actions";
+import { getDashboardSummaryAction } from "@/lib/demo-actions";
 import { usePermissions } from "@/lib/rbac-client";
 import { formatWithAutoUnit } from "@/lib/units";
 import type {
