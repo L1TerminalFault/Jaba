@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { getDashboardSummaryAction } from "@/actions";
 import { usePermissions } from "@/lib/rbac-client";
+import { usePolling, DEFAULT_POLLING_INTERVAL_MS } from "@/lib/polling";
 import type { DashboardSummaryDTO, DashboardTimeframeMode } from "@/types";
 import SummaryCards from "./components/SummaryCards";
 import PerformanceChart from "./components/PerformanceChart";
@@ -60,21 +61,24 @@ export default function HomePage() {
     });
   }, []);
 
-  const fetchDashboard = useCallback(async () => {
-    if (rbacLoading || !permissions.canViewHome) return;
-    if (viewMode === "custom" && (!customStart || !customEnd)) return;
+  const fetchDashboard = useCallback(
+    async (silent = false) => {
+      if (rbacLoading || !permissions.canViewHome) return;
+      if (viewMode === "custom" && (!customStart || !customEnd)) return;
 
-    setLoading(true);
-    const res = await getDashboardSummaryAction(
-      viewMode === "custom"
-        ? { viewMode, startDate: customStart, endDate: customEnd }
-        : { viewMode },
-    );
-    if (res.success && res.data) {
-      setData(res.data);
-    }
-    setLoading(false);
-  }, [rbacLoading, permissions.canViewHome, viewMode, customStart, customEnd]);
+      if (!silent) setLoading(true);
+      const res = await getDashboardSummaryAction(
+        viewMode === "custom"
+          ? { viewMode, startDate: customStart, endDate: customEnd }
+          : { viewMode },
+      );
+      if (res.success && res.data) {
+        setData(res.data);
+      }
+      if (!silent) setLoading(false);
+    },
+    [rbacLoading, permissions.canViewHome, viewMode, customStart, customEnd],
+  );
 
   useEffect(() => {
     if (rbacLoading) return;
@@ -94,6 +98,14 @@ export default function HomePage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  usePolling(() => fetchDashboard(true), {
+    intervalMs: DEFAULT_POLLING_INTERVAL_MS,
+    enabled:
+      !rbacLoading &&
+      permissions.canViewHome &&
+      !(viewMode === "custom" && (!customStart || !customEnd)),
+  });
 
   if (rbacLoading || !permissions.canViewHome) {
     return (
@@ -127,7 +139,7 @@ export default function HomePage() {
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
           <button
             type="button"
-            onClick={fetchDashboard}
+            onClick={() => fetchDashboard(false)}
             disabled={loading}
             className="flex items-center gap-2 p-2 rounded-2xl border border-theme-border/50 bg-theme-card/80 text-xs font-semibold text-theme-text/80 hover:text-theme-text hover:border-theme-accent/50 cursor-pointer transition-colors shadow-md active:scale-95 disabled:opacity-50"
           >
