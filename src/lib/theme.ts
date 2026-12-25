@@ -44,7 +44,7 @@ export const defaultThemes: Theme[] = [
   {
     id: "clean-light",
     name: "Clean Light",
-    bg: "#d8dadc",
+    bg: "#c8cacc",
     fg: "#0f172a",
     cardBg: "#ffffff",
     accent: "#d97706",
