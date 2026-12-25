@@ -152,7 +152,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
         setDemoRole: handleSetDemoRole,
         resetDemoData: handleResetDemoData,
         userId: DEMO_USER_ID,
-        firstName: "Demo",
+        firstName: "Guest",
       };
     }
 
