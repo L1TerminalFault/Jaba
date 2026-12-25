@@ -28,9 +28,9 @@ const STRINGS = {
   pageSubtitle: "Dashboard",
   loadingText: "Loading dashboard metrics...",
   verifyingAccess: "Verifying access permissions...",
-  demoTitle: "Demo Mode — In-Memory Preview",
+  demoTitle: "Demo Mode",
   demoDesc:
-    "All actions stay in RAM with no database or server writes. Sign in to use live data, or preview another role below (switch back anytime from Settings).",
+    "If you are a JABA Trading PLC employee, please sign in to access live data. For guests, live data is locked for privacy—feel free to test the demo (switch roles anytime in Settings).",
   demoRoleLabel: "Preview Role:",
   demoSignInBtn: "Sign In",
   demoRoleLabels: {
@@ -185,7 +185,7 @@ export default function HomePage() {
       </div>
 
       {isDemo && (
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 backdrop-blur-md">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-amber-500/10 bg-amber-500/10 backdrop-blur-md">
           <div className="flex items-start gap-2.5 min-w-0">
             <FiInfo className="size-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
@@ -214,14 +214,14 @@ export default function HomePage() {
               </select>
             </label>
 
-            <SignInButton mode="modal">
+	    {/*<SignInButton mode="modal">
               <button
                 type="button"
                 className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-black hover:opacity-90 active:scale-95 cursor-pointer transition-opacity"
               >
                 {STRINGS.demoSignInBtn}
               </button>
-            </SignInButton>
+            </SignInButton>*/}
           </div>
         </div>
       )}
