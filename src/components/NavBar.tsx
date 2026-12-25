@@ -146,7 +146,7 @@ export default function NavBar() {
         initial={{ x: -24, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.45, ease: "easeOut" }}
-        className="hidden lg:flex fixed left-4 top-24 bottom-5 z-40 w-56 flex-col gap-1.5 rounded-3xl border border-theme-border/40 bg-theme-card/85 p-3 backdrop-blur-2xl shadow-xl shadow-black/25 overflow-y-auto scrollbar-hidden"
+        className="hidden lg:flex fixed left-4 right-8 top-28 bottom-5 z-40 w-56 flex-col gap-1.5 rounded-3xl border border-theme-border/40 bg-theme-card/85 p-3 backdrop-blur-2xl shadow-xl shadow-black/25 overflow-y-auto scrollbar-hidden"
       >
         {visibleRoutes.map((route) => {
           const active = route.activeMatch(pathname);

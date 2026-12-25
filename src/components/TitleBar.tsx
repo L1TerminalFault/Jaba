@@ -98,7 +98,7 @@ export default function TitleBar() {
                 {STRINGS.version}
               </span> */}
               {isDemo && (
-                <span className="inline-flex text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                <span className="inline-flex text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-theme-accent/15 text-theme-accent //border border-amber-500/40">
                   Demo
                 </span>
               )}
