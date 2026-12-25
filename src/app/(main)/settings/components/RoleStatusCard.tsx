@@ -12,7 +12,7 @@ const STRINGS = {
   sectionTitle: "Account & Role Access",
   sectionSubtitle: "Role permissions and environment configuration",
   signedOutText:
-    "Demo Mode is active (in-memory only, no database calls). Switch preview roles below or sign in using the top bar to use live data.",
+    "Demo Mode is active. Switch preview roles below or sign in using the top bar to use live data.",
   demoRoleLabel: "Demo Preview Role:",
   resetDemoBtn: "Reset Demo Data",
   userIdLabel: "User ID:",

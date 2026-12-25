@@ -132,7 +132,7 @@ export default function NavBar() {
                   />
                 )}
                 <Icon className="size-4.5 sm:size-5" />
-                <span className="text-[10px] sm:text-xs font-semibold tracking-wide mt-0.5 truncate max-w-full">
+                <span className="text-[10px] sm:text-xs //font-semibold tracking-wide mt-0.5 truncate max-w-full">
                   {route.name}
                 </span>
               </button>
@@ -160,7 +160,7 @@ export default function NavBar() {
                 key={route.href}
                 type="button"
                 onClick={() => router.push(route.href)}
-                className={`relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors duration-200 cursor-pointer ${
+                className={`relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm //font-semibold transition-colors duration-200 cursor-pointer ${
                   active
                     ? "text-theme-accent bg-theme-accent/12"
                     : "text-theme-text/60 hover:text-theme-text hover:bg-theme-text/[0.05]"
