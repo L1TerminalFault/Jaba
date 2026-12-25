@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 import type {
   DailyRawMaterialUsageItem,
   LowStockAlert,
@@ -13,6 +14,7 @@ import {
   FiCheckCircle,
   FiLayers,
   FiTrash2,
+  FiArrowRight,
 } from "react-icons/fi";
 
 // ============================================================================
@@ -33,6 +35,7 @@ const STRINGS = {
   materialTag: "Central Warehouse",
   floorTag: "Department Floor",
   closeLabel: "Close",
+  viewAllBtn: "View Full Notifications",
 };
 
 interface NotificationsDrawerProps {
@@ -237,6 +240,17 @@ export default function NotificationsDrawer({
                   </div>
                 )}
               </section>
+            </div>
+
+            <div className="border-t border-theme-border/40 px-5 py-3.5 bg-theme-card/40">
+              <Link
+                href="/notifications"
+                onClick={onClose}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-theme-accent/40 bg-theme-accent/15 px-4 py-2.5 text-xs font-bold text-theme-accent hover:bg-theme-accent/25 transition-colors"
+              >
+                <span>{STRINGS.viewAllBtn}</span>
+                <FiArrowRight className="size-3.5" />
+              </Link>
             </div>
           </motion.aside>
         </div>
